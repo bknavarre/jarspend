@@ -24,6 +24,7 @@
 </header>
 <main>
   <section id="paceBanner" class="banner" hidden></section>
+  <section id="helpBanner" class="banner help" hidden></section>
   <section class="hero card">
     <div class="hero-nums">
       <div><span id="totalFilled" class="big">$0</span><span class="lbl">in buckets</span></div>
@@ -55,6 +56,11 @@
     <h2 id="paidTitle">How much did you make?</h2>
     <div class="chips" id="incomeTypes" role="radiogroup" aria-label="Income type"></div>
     <label class="amount-wrap">$<input id="paidAmount" inputmode="decimal" type="number" min="0" step="0.01" placeholder="0.00" aria-label="Amount you made"></label>
+    <div id="familyBox" class="note" hidden>
+      <strong>💛 Family help</strong> — where should it go?
+      <select id="familyDest" aria-label="Family help destination"></select>
+      <p class="hint">Straight to a bucket fills your part of it first; any extra splits normally. No parent account or login — this is just your note of it.</p>
+    </div>
     <div id="refundBox" class="note" hidden>
       <strong>Financial-aid refund?</strong> Spread it over
       <input id="refundMonths" type="number" min="1" max="12" value="4" aria-label="Months to spread refund over"> months
@@ -73,7 +79,34 @@
       <label>Name <input id="bName" type="text" maxlength="28"></label>
       <label>Emoji <input id="bEmoji" type="text" maxlength="4"></label>
       <label>Color <input id="bColor" type="color"></label>
-      <label>Monthly target $ <input id="bTarget" type="number" min="0" step="1" placeholder="blank = no cap"></label>
+      <label>Monthly target — total cost $ <input id="bTarget" type="number" min="0" step="1" placeholder="blank = no cap"></label>
+      <fieldset class="cover-box">
+        <legend>💛 Who covers this?</legend>
+        <label>Covered by
+          <select id="bCoverType">
+            <option value="me">Me — I pay it all</option>
+            <option value="family_all">Family covers all</option>
+            <option value="family_part">Family covers part</option>
+            <option value="loan">Student loans</option>
+            <option value="scholarship">Scholarship</option>
+            <option value="split">Split — family + loans/aid</option>
+          </select>
+        </label>
+        <div id="bCoverFields">
+          <label>Who? (name shown on bucket) <input id="bHelper" type="text" maxlength="28" placeholder="Mom, Grandma, Mom + loans…"></label>
+          <label>They cover
+            <select id="bCoverMode">
+              <option value="amount">$ amount per month</option>
+              <option value="pct">% of the target</option>
+            </select>
+          </label>
+          <label id="bCoverAmtWrap">Covered $ / month <input id="bCoverAmt" type="number" min="0" step="1" placeholder="blank = covers it all (loans/scholarship)"></label>
+          <label id="bCoverPctWrap" hidden>Covered % <input id="bCoverPct" type="number" min="0" max="100" step="1" placeholder="e.g. 60"></label>
+          <label id="bLoanAmtWrap" hidden>Of that, loans cover $ / month <input id="bLoanAmt" type="number" min="0" step="1" placeholder="optional"></label>
+          <label class="check" id="bTrackWrap"><input id="bTrackBorrowed" type="checkbox"> Gently track borrowed amount (awareness only, no shame)</label>
+        </div>
+        <p id="bCoverNote" class="hint" aria-live="polite"></p>
+      </fieldset>
       <label>Share weight % <input id="bWeight" type="number" min="0" max="100" step="1"></label>
       <label>Due day of month <input id="bDue" type="number" min="1" max="31" placeholder="optional"></label>
       <label class="check"><input id="bRollover" type="checkbox"> Leftover rolls to next month</label>
@@ -115,6 +148,10 @@
       <label>Semester start <input id="semesterStart" type="date"></label>
     </div>
     <button id="rolloverNow" class="small-btn">Start new cycle now</button>
+    <h3>💛 Help from family</h3>
+    <div id="helpSummary"></div>
+    <p class="hint">Tap any bucket to change who covers it — if help starts, stops, or changes amount, your part and pace warnings recalculate automatically. No parent account or login; helpers never see your numbers unless you share them.</p>
+    <button id="thankYouBtn" class="small-btn">💌 Copy thank-you snapshot</button>
     <h3>College presets</h3>
     <p class="hint">Replaces your buckets (money already in them is kept where names match). Edit everything after.</p>
     <div id="presetList" class="preset-list"></div>
@@ -139,7 +176,15 @@
       <label>About how much do you make in a month? $ <input id="obIncomeAmt" type="number" min="0" step="10" placeholder="e.g. 900"></label>
       <label id="obRentWrap">Your share of rent $ <input id="obRent" type="number" min="0" step="10" placeholder="e.g. 650"></label>
     </div>
-    <p class="hint">We'll suggest buckets and percentages. Everything is editable later — nothing is locked in.</p>
+    <p>💛 Does family help with anything?</p>
+    <p class="hint">Parents, grandparents, loans, scholarships — covered amounts come off your target, so your buckets only ask you for your part. Leave the $ blank if they cover it all.</p>
+    <div class="form" id="obHelp">
+      <label class="check"><input type="checkbox" data-help="rent"> 🏠 Rent <input type="number" min="0" step="10" data-help-amt="rent" placeholder="$/mo they cover" aria-label="Rent help amount per month"></label>
+      <label class="check"><input type="checkbox" data-help="phone"> 📱 Phone <input type="number" min="0" step="5" data-help-amt="phone" placeholder="$/mo they cover" aria-label="Phone help amount per month"></label>
+      <label class="check"><input type="checkbox" data-help="insurance"> 🛡️ Insurance <input type="number" min="0" step="10" data-help-amt="insurance" placeholder="$/mo they cover" aria-label="Insurance help amount per month"></label>
+      <label class="check"><input type="checkbox" data-help="car"> 🚗 Car / gas <input type="number" min="0" step="10" data-help-amt="car" placeholder="$/mo they cover" aria-label="Car help amount per month"></label>
+    </div>
+    <p class="hint">We'll suggest buckets and percentages. Everything is editable later — nothing is locked in. Rent covered by student loans? You can mark that on the bucket after setup.</p>
     <button id="obDone" class="cta">Build my buckets</button>
   </div>
 </div>

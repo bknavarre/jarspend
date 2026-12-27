@@ -6,11 +6,74 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
+  /**
+   * Help from family / loans / scholarships.
+   * bucket.cover = { type, helperName, coverCents, coverPct, trackBorrowed }
+   * type: 'me' | 'family_all' | 'family_part' | 'loan' | 'scholarship' | 'split'
+   * targetCents is always the TOTAL cost. The covered portion reduces only
+   * the student's own target, so editing/removing help recalculates cleanly
+   * and filledCents always means "the student's part filled so far".
+   * For loan/scholarship, coverCents blank/null means "covers it all";
+   * a value means it covers that much. 'split' = a custom covered total
+   * from more than one source (helperName describes who, e.g. "Mom + loans").
+   */
+  function coverInfo(b) {
+    const cover = b.cover || {};
+    const type = cover.type || 'me';
+    const gross = b.targetCents == null ? null : Math.max(0, b.targetCents);
+    let covered = 0;
+    if (type === 'family_all') covered = gross == null ? Infinity : gross;
+    else if (type === 'family_part' || type === 'split') {
+      covered = cover.coverPct != null && gross != null
+        ? Math.round(gross * Math.min(100, Math.max(0, cover.coverPct)) / 100)
+        : Math.max(0, cover.coverCents || 0);
+    } else if (type === 'loan' || type === 'scholarship') {
+      covered = cover.coverCents == null
+        ? (gross == null ? Infinity : gross)
+        : Math.max(0, cover.coverCents);
+    }
+    if (gross != null) covered = Math.min(covered, gross);
+    const studentTarget = gross == null
+      ? (covered === Infinity ? 0 : null)
+      : Math.max(0, gross - covered);
+    const helper = (cover.helperName || '').trim();
+    const sourceLabel =
+      type === 'family_all' || type === 'family_part' ? (helper || 'Family') :
+      type === 'loan' ? 'Student loans' :
+      type === 'scholarship' ? (helper || 'Scholarship') :
+      type === 'split' ? (helper || 'Family + aid') : 'Me';
+    return {
+      type, coveredCents: covered, studentTargetCents: studentTarget,
+      fullyCovered: type !== 'me' && studentTarget === 0,
+      sourceLabel,
+      icon: type === 'loan' ? '🎓' : type === 'scholarship' ? '🌟' : type === 'me' ? '' : '💛',
+      trackBorrowed: !!cover.trackBorrowed,
+    };
+  }
+  function studentTarget(b) { return coverInfo(b).studentTargetCents; }
   function eligible(b) {
-    return b.active !== false && (b.targetCents == null || b.filledCents < b.targetCents);
+    const t = studentTarget(b);
+    return b.active !== false && (t == null || b.filledCents < t);
   }
   function room(b) {
-    return b.targetCents == null ? Infinity : Math.max(0, b.targetCents - b.filledCents);
+    const t = studentTarget(b);
+    return t == null ? Infinity : Math.max(0, t - b.filledCents);
+  }
+  // Monthly amount covered by loans (for gentle borrowed-awareness totals).
+  function loanCoveredCents(buckets) {
+    return buckets.filter(b => b.active !== false).reduce((s, b) => {
+      const info = coverInfo(b);
+      if (!info.trackBorrowed) return s;
+      if (info.type === 'loan') return s + (info.coveredCents === Infinity ? 0 : info.coveredCents);
+      if (info.type === 'split' && b.cover && b.cover.loanCents) return s + Math.max(0, b.cover.loanCents);
+      return s;
+    }, 0);
+  }
+  function totalCoveredCents(buckets) {
+    return buckets.filter(b => b.active !== false).reduce((s, b) => {
+      const c = coverInfo(b).coveredCents;
+      return s + (c === Infinity ? 0 : c);
+    }, 0);
   }
 
   // Largest-remainder split of `cents` across weights; sums exactly to cents.
@@ -83,6 +146,32 @@
     return [...got.entries()].map(([bucketId, amountCents]) => ({ bucketId, amountCents }));
   }
 
+  /**
+   * Family-help income: either split normally (bucketId null) or go
+   * straight to one named bucket. Directed help fills the student's part
+   * of that bucket first; anything beyond its room splits normally among
+   * the other open buckets so no money vanishes. A fully covered bucket
+   * has no room, so directed help to it simply splits normally.
+   */
+  function allocateDirected(buckets, amountCents, bucketId, mode) {
+    const amount = Math.round(amountCents);
+    if (!(amount > 0)) return [];
+    const target = buckets.find(b => b.id === bucketId && b.active !== false);
+    if (!target) return allocate(buckets, amount, mode);
+    const give = Math.min(amount, room(target));
+    const out = [];
+    if (give > 0) out.push({ bucketId: target.id, amountCents: give });
+    const left = amount - give;
+    if (left > 0) {
+      const rest = allocate(applyAllocations(buckets, out), left, mode);
+      for (const a of rest) {
+        const ex = out.find(x => x.bucketId === a.bucketId);
+        if (ex) ex.amountCents += a.amountCents; else out.push(a);
+      }
+    }
+    return out;
+  }
+
   // Apply allocations to buckets (mutates copies, returns new array).
   function applyAllocations(buckets, allocations) {
     const map = new Map(allocations.map(a => [a.bucketId, a.amountCents]));
@@ -104,10 +193,10 @@
    * their balance (that's your fun/savings money).
    */
   function rolloverCycle(buckets) {
-    const open = buckets.find(b => b.targetCents == null && b.active !== false);
+    const open = buckets.find(b => studentTarget(b) == null && b.active !== false);
     let sweep = 0;
     const next = buckets.map(b => {
-      if (b.targetCents == null) return { ...b };
+      if (studentTarget(b) == null) return { ...b };
       if (b.rollover) {
         // Carry everything, including reserves above target (e.g. a
         // financial-aid refund pre-funding future months of rent).
@@ -130,5 +219,5 @@
     return pool.map(b => ({ id: b.id, pct: total > 0 ? (b.weight || 0) / total * 100 : 100 / pool.length }));
   }
 
-  return { allocate, applyAllocations, undoAllocations, rolloverCycle, normalizeWeights, splitByWeights };
+  return { allocate, allocateDirected, applyAllocations, undoAllocations, rolloverCycle, normalizeWeights, splitByWeights, coverInfo, studentTarget, loanCoveredCents, totalCoveredCents };
 });

@@ -73,3 +73,22 @@ main{max-width:640px;margin:0 auto}
 @keyframes fall{to{transform:translateY(110vh) rotate(540deg);opacity:.9}}
 :focus-visible{outline:3px solid var(--accent);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+.banner.help{background:#fff0f6;border-color:#ffb8d1}
+.bucket .cover-line{font-size:13px;font-weight:700;color:#c2255c;margin-top:2px}
+.jar .fill.covered{background:repeating-linear-gradient(45deg,#ffd43b 0 8px,#ffb8d1 8px 16px)!important;z-index:1}
+.jar .fill.mine{z-index:2}
+.jar .pct{z-index:3}
+.badge.help{background:#c2255c}
+.badge.loan{background:#5f3dc4}
+.cover-box{border:2px solid #ffb8d1;border-radius:16px;padding:14px;margin:4px 0;background:#fff9fc;display:grid;gap:12px}
+.cover-box legend{font-weight:800;padding:0 6px}
+.cover-box label{font-weight:700;display:grid;gap:6px}
+.cover-box input,.cover-box select{font:inherit;padding:12px;border:2px solid #e7e0ff;border-radius:12px;min-height:52px;width:100%}
+.cover-box label.check{display:flex;align-items:center;gap:10px}
+.cover-box label.check input{width:26px;height:26px;min-height:0;flex:none}
+#bCoverFields{display:grid;gap:12px}
+#bCoverFields[hidden]{display:none}
+#familyBox select{font:inherit;font-weight:700;padding:10px;border:2px solid #ffb8d1;border-radius:12px;min-height:52px;width:100%;margin-top:8px;background:#fff}
+#obHelp label.check{flex-wrap:wrap}
+#obHelp input[type=number]{flex:1;min-width:130px}
+.help-row{display:flex;justify-content:space-between;gap:8px;background:#fff9fc;border:2px solid #ffe3ee;border-radius:14px;padding:10px 14px;margin-bottom:8px;font-size:15px}

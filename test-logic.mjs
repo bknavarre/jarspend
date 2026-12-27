@@ -72,5 +72,83 @@ const after = L.applyAllocations(buckets, a);
 eq('refund caps respected', after.every(b => b.targetCents == null || b.filledCents <= b.targetCents), true);
 console.log('  refund detail', byId(a));
 
+// 11. Family covers part: Rent $650, Mom covers $400 -> student target $250,
+//     waterfall caps rent at $250 and overflow re-splits.
+buckets = [
+  B('rent', 65000, 60, 0, { cover: { type: 'family_part', helperName: 'Mom', coverCents: 40000 } }),
+  B('food', 30000, 20), B('self', null, 20),
+];
+eq('partial cover student target', L.coverInfo(buckets[0]).studentTargetCents, 25000);
+eq('partial cover covered amount', L.coverInfo(buckets[0]).coveredCents, 40000);
+a = L.allocate(buckets, 100000);
+eq('partial cover rent capped at student part', byId(a).rent, 25000);
+eq('partial cover sums', sum(a), 100000);
+
+// 12. Family covers part by percent: 50% of $650 -> student owes $325.
+buckets = [B('rent', 65000, 100, 0, { cover: { type: 'family_part', coverPct: 50 } })];
+eq('percent cover student target', L.studentTarget(buckets[0]), 32500);
+
+// 13. Family covers all: bucket excluded from waterfall entirely.
+buckets = [
+  B('rent', 65000, 60, 0, { cover: { type: 'family_all', helperName: 'Grandma' } }),
+  B('food', 30000, 20), B('gas', 30000, 20),
+];
+eq('full cover excluded', byId(L.allocate(buckets, 10000)), { food: 5000, gas: 5000 });
+eq('full cover fullyCovered flag', L.coverInfo(buckets[0]).fullyCovered, true);
+
+// 14. Loan-covered (all): excluded, no cash needed; borrowed tracking total.
+buckets = [
+  B('rent', 65000, 60, 0, { cover: { type: 'loan', trackBorrowed: true } }),
+  B('food', null, 40),
+];
+eq('loan-covered excluded', byId(L.allocate(buckets, 10000)), { food: 10000 });
+eq('loan borrowed monthly total', L.loanCoveredCents(buckets), 65000);
+
+// 15. Loan covers part ($300 of $650 rent): student target $350.
+buckets = [B('rent', 65000, 100, 0, { cover: { type: 'loan', coverCents: 30000, trackBorrowed: true } })];
+eq('loan partial student target', L.studentTarget(buckets[0]), 35000);
+eq('loan partial borrowed total', L.loanCoveredCents(buckets), 30000);
+
+// 16. Scholarship + split sources reduce target the same way.
+buckets = [
+  B('school', 20000, 50, 0, { cover: { type: 'scholarship', helperName: 'Merit scholarship', coverCents: 15000 } }),
+  B('rent', 65000, 50, 0, { cover: { type: 'split', helperName: 'Mom + loans', coverCents: 50000, loanCents: 20000, trackBorrowed: true } }),
+];
+eq('scholarship student target', L.studentTarget(buckets[0]), 5000);
+eq('split student target', L.studentTarget(buckets[1]), 15000);
+eq('split loan portion tracked', L.loanCoveredCents(buckets), 20000);
+eq('total covered', L.totalCoveredCents(buckets), 65000);
+
+// 17. Family-help income straight to a named bucket; overflow splits normally.
+buckets = [
+  B('rent', 65000, 60, 20000, { cover: { type: 'family_part', helperName: 'Mom', coverCents: 40000 } }),
+  B('food', 30000, 20), B('self', null, 20),
+];
+// Student rent part is $250, $200 filled -> $50 room. $150 help: $50 rent, $100 split food/self 50/50.
+a = L.allocateDirected(buckets, 15000, 'rent');
+eq('family help directed + overflow', byId(a), { rent: 5000, food: 5000, self: 5000 });
+eq('family help directed sums', sum(a), 15000);
+// Directed at a fully covered bucket: everything splits normally instead.
+buckets[0] = B('rent', 65000, 60, 0, { cover: { type: 'family_all' } });
+eq('family help to covered bucket splits', byId(L.allocateDirected(buckets, 10000, 'rent')), { food: 5000, self: 5000 });
+// No destination: splits normally (rent covered, so food/self).
+eq('family help no destination splits', byId(L.allocateDirected(buckets, 10000, null)), { food: 5000, self: 5000 });
+
+// 18. Help stops: removing cover restores the full student target,
+//     money already filled still counts.
+buckets = [B('rent', 65000, 100, 25000, { cover: { type: 'me' } })];
+eq('help removed restores target', L.studentTarget(buckets[0]), 65000);
+eq('help removed room', byId(L.allocate(buckets, 50000)), { rent: 40000, __extra: 10000 });
+
+// 19. Rollover with cover: non-rollover covered bucket sweeps student leftovers;
+//     fully covered open bucket does not catch the sweep.
+buckets = [
+  B('rent', 65000, 60, 10000, { rollover: false, cover: { type: 'family_part', coverCents: 40000 } }),
+  B('fun', null, 20, 5000, { rollover: true, cover: { type: 'family_all' } }),
+  B('self', null, 20, 1000),
+];
+const r2 = L.rolloverCycle(buckets);
+eq('rollover covered sweep to real open bucket', r2.buckets.map(b => b.filledCents), [0, 5000, 11000]);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

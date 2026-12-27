@@ -97,7 +97,8 @@ Giving 💛, Textbooks 📖, Car/Repairs 🚗, Emergency 🛟, Coffee ☕.
 
 ## College-specific features
 
-- **Income types:** Shift / Paycheck / Tips / Gig / Allowance / Aid refund / Other.
+- **Income types:** Shift / Paycheck / Tips / Gig / Allowance / Family help /
+  Aid refund / Other.
 - **Financial-aid refund spread:** choosing "Aid refund" asks how many months
   to spread it over (default 4). Targets scale ×months for that split, so a
   $2,500 refund reserves future rent instead of dumping $1,070 into Fun
@@ -117,6 +118,47 @@ Giving 💛, Textbooks 📖, Car/Repairs 🚗, Emergency 🛟, Coffee ☕.
 - **Accessibility/mobile:** 48px+ tap targets, big type, labels/roles,
   focus outlines, `prefers-reduced-motion` respected, safe-area padding.
 
+## 💛 Help from family (parents, grandparents, loans, scholarships)
+
+Real college budgets are rarely 100% student-paid, so every bucket asks
+**"Who covers this?"** (tap a bucket → 💛 Who covers this?):
+
+- **Me** — default, student pays it all.
+- **Family covers all** — e.g. Grandma pays the phone bill. Student part $0,
+  bucket sits out of every split, jar shows striped 💛 "Covered ✓".
+- **Family covers part** — $ amount or % (e.g. Rent $650, Mom covers $400,
+  your part $250). The covered portion comes off the student's target
+  automatically; the jar fills in two layers — striped covered portion at
+  the bottom, student's own fill above it — and the card reads
+  "Rent $650 — Mom covers $400, your part $250".
+- **Student loans** — all or part. Fully loan-covered buckets show
+  "🎓 Covered by loans — no cash needed" and sit out of splits. Optional
+  gentle borrowed-awareness tracking: "Loans cover $200/mo (about $800 this
+  semester) — just so you know, no shame in it."
+- **Scholarship** — all or part, named (e.g. "Merit scholarship").
+- **Split** — a custom covered total from more than one source
+  ("Mom + loans", with the loan portion tracked separately if wanted).
+
+How it behaves:
+
+- The bucket target is always the **total cost**; help only shrinks the
+  student's part. If help stops or changes, edit the bucket and the target,
+  waterfall, and rent pace warning recalculate instantly — money already
+  filled still counts.
+- **Onboarding** asks "Does family help with anything?" with quick toggles
+  for rent / phone / insurance / car and $/mo amounts (blank = covers it
+  all). Missing buckets (Insurance, Car) are created automatically.
+- **💛 Family help income:** when family sends money, choose "Family help"
+  in *I got paid* and send it straight to a named bucket (fills the
+  student's part first, overflow splits normally) or split it like pay.
+- A home banner summarizes help: "💛 Mom + Grandma cover $455/mo — your
+  buckets only ask you for your part." The hero "monthly plan" total is
+  the student's part only.
+- **Privacy:** no parent account or login in v1 — helpers see nothing.
+  ⚙️ Plan → "💌 Copy thank-you snapshot" makes a shareable text update
+  ("Rent: you cover $400, my part is $250… Thank you!") she can paste
+  into a message when she chooses.
+
 ## Example walkthrough
 
 Off-campus preset, $184 shift:
@@ -127,11 +169,16 @@ Eating Out ~15%… — same weights, bigger shares, zero settings changed.
 
 ## Tests
 
-`node test-logic.mjs` — 14 cases, all passing: weight normalization
+`node test-logic.mjs` — 36 cases, all passing: weight normalization
 (60/20/20/10), rent filling mid-split with overflow re-split, post-rent
 re-normalization (40/40/20), cent rounding sums, overflow-to-Extra,
 priority waterfall order, undo restoration, rollover carry + sweep,
-zero income, and a $2,500 refund respecting every cap.
+zero income, a $2,500 refund respecting every cap, and help-from-family:
+partial cover ($ and %) reducing the student target, full cover and
+loan-covered buckets excluded from the waterfall, scholarship/split
+sources, borrowed-amount tracking, family-help income directed to a
+bucket with overflow re-split, help removal restoring the full target,
+and rollover sweeping past fully covered buckets.
 `logic.js` is shared verbatim between the app and the tests.
 
 ## Privacy & limits (honest)
@@ -140,7 +187,9 @@ zero income, and a $2,500 refund respecting every cap.
 - It does not move real money or know her bank balance — it's an allocation
   habit/visual, like cash-stuffing envelopes. She still pays rent from her bank.
 - One device in v1 (export/import to move). Parent read-only view, sync, and
-  streaks are possible later; validate with Abbie + friends first.
+  streaks are possible later; validate with Abbie + friends first. Help
+  tracking is the student's own note of who covers what — it doesn't verify
+  payments or notify helpers.
 - Research context: `../paycheck-buckets-app-research.md` — the concept
   exists (RexFlow, North, Ledgium), but target-driven reallocation +
   shift-first input + no ledger is the gap this fills.
