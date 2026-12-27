@@ -46,9 +46,83 @@ list order — rent completely first, then the next. Percentage mode is the
 default because food/gas still need money while rent is filling.
 
 **Undo** reverses the last payment exactly (allocations are stored).
-**Spend** is optional and one-tap: tap a bucket → "Spent from this bucket?"
-→ amount out. No categories, no transaction list. Skip it and the app still
-works as a pure allocation habit.
+
+## 🧾 I spent money
+
+A big **🧾 I spent money** button sits right below **💸 I got paid**:
+amount → pick a bucket (visual chips showing what's left; last-used or a
+suggested everyday bucket is pre-picked) → optional note → confirm. The jar
+drains with an animation and shows what's left plus pace ("$61 left in
+Groceries · $139 to go this cycle"). Fully covered buckets (family/loans
+pay it all) aren't offered.
+
+**Overspend is simple, not punished:** spend more than a bucket has and it
+goes negative in red — "⚠️ Over by $15 — next pay fills this first." The
+next income refills red buckets to $0 (in list order) before splitting
+the rest, in both percentage and priority modes. Debt carries across
+cycle rollover; it is never swept away or silently forgiven. **Undo last
+spend** restores the bucket exactly, even out of negative. A small
+"Recent spends" list shows only the last few (for fixing typos) — still
+not a ledger. The per-bucket "Spent from this bucket?" shortcut uses the
+same flow and records the same way.
+
+### 📸 Photo of receipt
+
+In the spend flow, **📸 Photo of receipt** opens the camera/file picker.
+Reading happens **on the phone**: native `TextDetector` where the browser
+has it, otherwise Tesseract.js (loaded from CDN once; recognition itself
+runs locally in the browser). The photo is **never uploaded**, is shown
+only in the sheet so she can check against it, and is discarded when the
+sheet closes — it is not stored.
+
+The parser pulls merchant, date, subtotal, tax, tip, and total, including
+best-effort handwritten **Tip/Gratuity + Total** lines: tip written with a
+new total is matched, tip written alone is added on top of the printed
+total, and a second larger total is treated as a handwritten total with
+the difference as tip. Printed *suggested*-tip guides (15%/18%/20%) are
+ignored. It suggests a bucket (restaurant → Eating Out, grocery store →
+Groceries, gas station → Gas / Transport).
+
+**Nothing auto-saves.** An editable confirm screen shows merchant, date,
+subtotal, tax, and tip; editing tip/subtotal/tax recomputes the amount,
+and the amount itself is directly editable. Only tapping "Take it out"
+records the spend (merchant/date/tip kept with that one spend record).
+If OCR fails or she's offline the first time, it falls back to manual
+entry with the bucket pre-picked — amount typing always works.
+
+## 💰 Starting balance: split it, buffer it, or skip it
+
+Onboarding asks **"How much is in your account right now?"** with three
+plain choices:
+
+1. **🪣 Split my current balance into buckets now** — the starting amount
+   is split with the same waterfall/percentages (preview shown, adjustable
+   via amount, preset, family-help, and percentage-vs-priority style), so
+   jars start realistic instead of at zero. Covered buckets get $0.
+2. **🛟 Don't count it now — use it as a buffer** — buckets start at $0;
+   the amount is remembered as a **safety cushion**, shown on the home
+   screen ("🛟 Buffer cushion: $640 — in your account, not in buckets"),
+   not allocated. **Apply buffer to buckets** splits it in later with the
+   normal percentages (red buckets refill first); **Remove buffer** just
+   stops remembering it.
+3. **⏭️ Skip — start from zero, no buffer.**
+
+## 🏦 Sync to my account balance
+
+Buckets drift from real life. **🏦 Sync to my account balance** (home
+screen or ⚙️ Plan): type the actual balance, see the difference vs the
+buckets total, and choose:
+
+- **Adjust Fun/Self only** — difference added to / removed from the
+  open-ended bucket (may go red; next pay refills it). Everything else
+  stays put.
+- **Re-split everything** — ignore current fills and re-split the balance
+  from zero with her percentages; overspend red clears.
+
+A remembered buffer is respected: buckets are synced to
+*actual − buffer*, so the cushion stays unallocated. Last sync is shown
+and **Undo last sync** restores prior fills. Still no bank login — just
+the number she types.
 
 ## College presets & recommended percentages
 
@@ -169,7 +243,7 @@ Eating Out ~15%… — same weights, bigger shares, zero settings changed.
 
 ## Tests
 
-`node test-logic.mjs` — 36 cases, all passing: weight normalization
+`node test-logic.mjs` — 94 cases, all passing: weight normalization
 (60/20/20/10), rent filling mid-split with overflow re-split, post-rent
 re-normalization (40/40/20), cent rounding sums, overflow-to-Extra,
 priority waterfall order, undo restoration, rollover carry + sweep,
@@ -178,7 +252,15 @@ partial cover ($ and %) reducing the student target, full cover and
 loan-covered buckets excluded from the waterfall, scholarship/split
 sources, borrowed-amount tracking, family-help income directed to a
 bucket with overflow re-split, help removal restoring the full target,
-and rollover sweeping past fully covered buckets.
+rollover sweeping past fully covered buckets, spending (decrement,
+overspend negative, undo out of negative, next income refilling red
+first in both modes, debt carrying across rollover), starting-balance
+split (sums, caps, covered excluded, negative to open bucket), buffer
+apply, reconcile (adjust-open up/down, re-split clearing red, buffer
+respected), and receipt parsing (printed total, handwritten tip + total,
+tip-only added on top, suggested-tip guides ignored, second-total tip
+inference, grocery/gas/restaurant bucket suggestions, OCR-garbage
+fallback to manual).
 `logic.js` is shared verbatim between the app and the tests.
 
 ## Privacy & limits (honest)

@@ -150,5 +150,132 @@ buckets = [
 const r2 = L.rolloverCycle(buckets);
 eq('rollover covered sweep to real open bucket', r2.buckets.map(b => b.filledCents), [0, 5000, 11000]);
 
+// 20. I spent money: decrement, remaining/to-go, overspend goes negative.
+buckets = [B('food', 20000, 20, 8500), B('fun', null, 10, 3000)];
+let sp = L.spendFromBucket(buckets, 'food', 2345);
+eq('spend decrements', sp.afterCents, 6155);
+eq('spend to-go', sp.toGoCents, 13845);
+eq('spend not over', sp.overByCents, 0);
+sp = L.spendFromBucket(buckets, 'food', 10000);
+eq('overspend negative', sp.afterCents, -1500);
+eq('overspend over-by', sp.overByCents, 1500);
+eq('overspend buckets updated', sp.buckets[0].filledCents, -1500);
+eq('spend invalid amount', L.spendFromBucket(buckets, 'food', 0), null);
+eq('spend unknown bucket', L.spendFromBucket(buckets, 'nope', 100), null);
+eq('spend inactive bucket', L.spendFromBucket([B('x', null, 1, 100, { active: false })], 'x', 50), null);
+
+// 21. Undo spend restores exactly, including out of negative.
+eq('undo spend restores', L.undoSpend(sp.buckets, sp).map(b => b.filledCents), [8500, 3000]);
+
+// 22. Next income refills overspent bucket first, then splits the rest.
+buckets = [B('rent', 65000, 60, 0, { sortOrder: 0 }), B('food', 20000, 20, -1500, { sortOrder: 1 }), B('self', null, 20, 0, { sortOrder: 2 })];
+a = L.allocate(buckets, 11500); // $15 refills food, $100 splits 60/20/20
+eq('income refills over first', byId(a), { food: 3500, rent: 6000, self: 2000 });
+eq('income refill sums', sum(a), 11500);
+eq('small income all to deficit', byId(L.allocate(buckets, 1000)), { food: 1000 });
+eq('priority mode deficit first', byId(L.allocate(buckets, 11500, 'priority')), { food: 1500, rent: 10000 });
+// Multiple deficits refill in list order.
+buckets = [B('a', 10000, 50, -1000, { sortOrder: 1 }), B('b', 10000, 50, -1000, { sortOrder: 0 }), B('c', null, 10, 0, { sortOrder: 2 })];
+eq('multiple deficits order', byId(L.allocate(buckets, 1500)), { b: 1000, a: 500 });
+// Undoing income that refilled a deficit restores the negative.
+buckets = [B('food', 20000, 100, -1500)];
+a = L.allocate(buckets, 2000);
+eq('undo income restores negative', L.undoAllocations(L.applyAllocations(buckets, a), a)[0].filledCents, -1500);
+
+// 23. Rollover: overspent debt carries, is not swept/forgiven.
+buckets = [B('eat', 10000, 10, -2000, { rollover: false }), B('groc', 20000, 20, 5000, { rollover: false }), B('self', null, 10, 1000)];
+const r3 = L.rolloverCycle(buckets);
+eq('rollover debt carries', r3.buckets.map(b => b.filledCents), [-2000, 0, 6000]);
+
+// 24. Starting balance split: same waterfall, caps, covered excluded.
+buckets = [
+  B('rent', 65000, 45, 9999, { sortOrder: 0 }), B('food', 20000, 20, 0, { sortOrder: 1 }),
+  B('phone', 5500, 10, 0, { sortOrder: 2, cover: { type: 'family_all', helperName: 'Grandma' } }),
+  B('self', null, 25, 0, { sortOrder: 3 }),
+];
+let start = L.startingSplit(buckets, 64000);
+eq('starting split sums to balance', L.bucketsTotal(start.buckets), 64000);
+eq('starting split ignores old fills', start.buckets[0].filledCents <= 65000, true);
+eq('starting split covered gets 0', start.buckets[2].filledCents, 0);
+eq('starting split zero', L.bucketsTotal(L.startingSplit(buckets, 0).buckets), 0);
+eq('starting negative to open bucket', L.startingSplit(buckets, -5000).buckets[3].filledCents, -5000);
+
+// 25. Buffer: apply later splits on top, refills red first.
+buckets = [B('food', 20000, 50, -1000, { sortOrder: 0 }), B('self', null, 50, 2000, { sortOrder: 1 })];
+let bufApplied = L.applyBuffer(buckets, 11000);
+eq('apply buffer total', L.bucketsTotal(bufApplied.buckets), 12000); // 1000 existing + 11000
+eq('apply buffer refills red first', bufApplied.buckets[0].filledCents, 5000);
+eq('apply zero buffer no-op', L.bucketsTotal(L.applyBuffer(buckets, 0).buckets), 1000);
+
+// 26. Reconcile: adjust open bucket up/down; re-split from zero.
+buckets = [B('rent', 65000, 60, 40000, { sortOrder: 0 }), B('food', 20000, 20, -1500, { sortOrder: 1 }), B('fun', null, 20, 5000, { sortOrder: 2 })];
+let rec = L.reconcile(buckets, 50000, 'open');
+eq('reconcile diff', rec.diffCents, 6500);
+eq('reconcile open adjusts fun', rec.buckets[2].filledCents, 11500);
+eq('reconcile open total matches', rec.totalAfterCents, 50000);
+rec = L.reconcile(buckets, 30000, 'open');
+eq('reconcile down fun negative', rec.buckets[2].filledCents, -8500);
+eq('reconcile down total matches', rec.totalAfterCents, 30000);
+rec = L.reconcile(buckets, 50000, 'resplit');
+eq('reconcile resplit total', rec.totalAfterCents, 50000);
+eq('reconcile resplit clears red', rec.buckets.every(b => b.filledCents >= 0), true);
+eq('reconcile resplit caps', rec.buckets[0].filledCents <= 65000, true);
+// With a buffer cushion, buckets target actual - buffer.
+rec = L.reconcile(buckets, 50000, 'open', 'percentage', 10000);
+eq('reconcile with buffer diff', rec.diffCents, -3500);
+eq('reconcile with buffer buckets target', rec.totalAfterCents, 40000);
+eq('reconcile already matches with buffer', L.reconcile(rec.buckets, 50000, 'open', 'percentage', 10000).diffCents, 0);
+rec = L.reconcile(buckets, 50000, 'resplit', 'percentage', 10000);
+eq('resplit with buffer keeps cushion out', rec.totalAfterCents, 40000);
+
+// 27. Receipt parsing: printed restaurant receipt, no tip written.
+let parsed = L.parseReceiptText(
+  'TACO JOINT\n123 Main St\n09/14/2026 7:42 PM\n2 Tacos 12.00\nDrink 3.50\nSubtotal 15.50\nTax 1.28\nTotal 16.78\nVisa 16.78');
+eq('receipt merchant', parsed.merchant, 'TACO JOINT');
+eq('receipt date', parsed.date, '2026-09-14');
+eq('receipt subtotal', parsed.subtotalCents, 1550);
+eq('receipt tax', parsed.taxCents, 128);
+eq('receipt total amount', parsed.amountCents, 1678);
+eq('receipt no tip', parsed.tipCents, null);
+
+// 28. Handwritten tip + handwritten total.
+parsed = L.parseReceiptText(
+  'Burger Barn\nSubtotal 20.00\nTax 1.65\nTotal 21.65\nTip 5.00\nTotal 26.65');
+eq('handwritten tip parsed', parsed.tipCents, 500);
+eq('handwritten total amount', parsed.amountCents, 2665);
+eq('handwritten tip included', parsed.tipIncluded, true);
+
+// 29. Handwritten tip only (printed total before tip): add tip on top.
+parsed = L.parseReceiptText('Cafe Luna\nSubtotal $18.00\nSales Tax $1.49\nTotal $19.49\nGratuity $4.00');
+eq('tip-only amount adds tip', parsed.amountCents, 2349);
+eq('tip-only tip', parsed.tipCents, 400);
+
+// 30. Suggested-tip guide ignored; blank tip line ignored.
+parsed = L.parseReceiptText(
+  'Pizza Place\nSubtotal 24.00\nTax 1.98\nTotal 25.98\nSuggested tip:\n15% 3.60\n18% 4.32\n20% 4.80\nTip ______');
+eq('suggested tip ignored', parsed.tipCents, null);
+eq('suggested tip amount is total', parsed.amountCents, 2598);
+
+// 31. Second total without tip label = handwritten total, diff is tip.
+parsed = L.parseReceiptText('Diner\nSubtotal 30.00\nTax 2.48\nTotal 32.48\nTotal 38.48');
+eq('second total tip inferred', parsed.tipCents, 600);
+eq('second total amount', parsed.amountCents, 3848);
+
+// 32. Grocery + gas receipts; cash/change ignored; bucket suggestions.
+const shopBuckets = [B('groceries', 22000, 15, 0), B('eating', 12000, 8, 0), B('gas', 14000, 9, 0)];
+shopBuckets[0].name = 'Groceries'; shopBuckets[1].name = 'Eating Out'; shopBuckets[2].name = 'Gas / Transport';
+parsed = L.parseReceiptText('KROGER\n2026-09-10\nMilk 4.29\nEggs 3.99\nSubtotal 8.28\nTax 0.68\nTotal 8.96\nCash 20.00\nChange 11.04');
+eq('grocery amount ignores cash/change', parsed.amountCents, 896);
+eq('grocery bucket suggested', L.suggestBucketForReceipt(parsed, 'KROGER', shopBuckets), 'groceries');
+parsed = L.parseReceiptText('SHELL\nUnleaded 10.2 gal\nTotal $38.50');
+eq('gas bucket suggested', L.suggestBucketForReceipt(parsed, 'SHELL gas', shopBuckets), 'gas');
+parsed = L.parseReceiptText('TACO JOINT\nTotal 16.78');
+eq('restaurant bucket suggested', L.suggestBucketForReceipt(parsed, 'TACO JOINT restaurant', shopBuckets), 'eating');
+
+// 33. OCR failure / garbage: no amount, caller falls back to manual.
+parsed = L.parseReceiptText('blurry smudge ~~~');
+eq('garbage receipt no amount', parsed.amountCents, null);
+eq('empty receipt no amount', L.parseReceiptText('').amountCents, null);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
