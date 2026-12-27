@@ -343,5 +343,51 @@ buckets[0].name = 'Rent';
 g = L.glanceStatus(buckets);
 eq('glance covered rent student part done', [g.status, g.pct, g.toGoCents], ['okay', 100, 0]);
 
+// 38. Spend requires a bucket: choose one or make a new one (no generic outgoing).
+buckets = [B('rent', 65000, 45, 40000, { sortOrder: 0 }), B('food', 20000, 20, 9000, { sortOrder: 1 }),
+           B('covered', 5500, 4, 0, { sortOrder: 2, cover: { type: 'family_all' } }),
+           B('off', null, 5, 1000, { sortOrder: 3, active: false })];
+eq('spend confirm needs bucket', L.canConfirmSpend(buckets, null, 1250), false);
+eq('spend confirm needs amount', L.canConfirmSpend(buckets, 'food', 0), false);
+eq('spend confirm chosen bucket', L.canConfirmSpend(buckets, 'food', 1250), true);
+eq('spend confirm rejects covered', L.canConfirmSpend(buckets, 'covered', 1250), false);
+eq('spend confirm rejects inactive/unknown',
+  [L.canConfirmSpend(buckets, 'off', 100), L.canConfirmSpend(buckets, 'nope', 100)], [false, false]);
+let nb = L.makeSpendBucket(buckets, { id: 'concerts', name: ' Concerts ', emoji: '🎉', targetCents: 8000 });
+eq('new bucket normalized', [nb.id, nb.name, nb.emoji, nb.targetCents, nb.filledCents, nb.active, nb.sortOrder],
+  ['concerts', 'Concerts', '🎉', 8000, 0, true, 4]);
+eq('new bucket spendable once added', L.canConfirmSpend(buckets.concat(nb), 'concerts', 2500), true);
+nb = L.makeSpendBucket(buckets, { name: 'Coffee' });
+eq('new bucket defaults no cap', [nb.emoji, nb.targetCents, nb.weight], ['🫙', null, 5]);
+eq('new bucket blank name null', L.makeSpendBucket(buckets, { name: '  ' }), null);
+eq('new bucket zero target no cap', L.makeSpendBucket(buckets, { name: 'X', targetCents: 0 }).targetCents, null);
+
+// 39. I'm at… place guess: type inference + jar suggestion.
+eq('place fuel is gas', L.inferPlaceType({ amenity: 'fuel', name: 'Shell' }), 'gas');
+eq('place cafe is coffee', L.inferPlaceType({ amenity: 'cafe' }), 'coffee');
+eq('place restaurant', L.inferPlaceType({ amenity: 'fast_food' }), 'restaurant');
+eq('place supermarket grocery', L.inferPlaceType({ shop: 'supermarket' }), 'grocery');
+eq('place shop is store', L.inferPlaceType({ shop: 'clothes' }), 'store');
+eq('place name coffee', L.inferPlaceType({}, 'Starbucks'), 'coffee');
+eq('place name gas', L.inferPlaceType({}, 'QuikTrip'), 'gas');
+eq('place unknown null', L.inferPlaceType({}, 'Mystery Hut'), null);
+buckets = [B('eat', 12000, 8, 6000), B('gas', 14000, 9, 8000), B('groc', 22000, 15, 9000), B('fun', null, 3, 3000)];
+buckets[0].name = 'Eating Out'; buckets[1].name = 'Gas / Transport';
+buckets[2].name = 'Groceries'; buckets[3].name = 'Fun / Self';
+eq('place restaurant picks eating', L.suggestBucketForPlaceType('restaurant', buckets), 'eat');
+eq('place gas picks gas', L.suggestBucketForPlaceType('gas', buckets), 'gas');
+eq('place grocery picks groceries', L.suggestBucketForPlaceType('grocery', buckets), 'groc');
+eq('place coffee falls to eating', L.suggestBucketForPlaceType('coffee', buckets), 'eat');
+eq('place coffee prefers coffee jar',
+  L.suggestBucketForPlaceType('coffee', buckets.concat([Object.assign(B('cof', 4000, 5, 1000), { name: 'Coffee' })])), 'cof');
+eq('place store picks fun', L.suggestBucketForPlaceType('store', buckets), 'fun');
+eq('place other no pick', L.suggestBucketForPlaceType('other', buckets), null);
+eq('nearby parse first typed', L.parseNearbyPlaces({ elements: [
+  { tags: { name: 'Somewhere' } }, { tags: { amenity: 'fuel', name: 'Shell' } }] }),
+  { name: 'Shell', type: 'gas' });
+eq('nearby parse empty null', L.parseNearbyPlaces({ elements: [] }), null);
+eq('nearby query has coords+fuel', /fuel/.test(L.nearbyPlacesQuery(33.58, -101.85)) &&
+  L.nearbyPlacesQuery(33.58, -101.85).includes('33.58,-101.85'), true);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

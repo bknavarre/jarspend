@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#7c4dff">
-<title>BucketEasy — not a ledger, a bucket-glancing app</title>
-<meta name="description" content="Not a ledger — a bucket-glancing app. Tell it what you made, glance at the jars, know if you're okay.">
+<title>JarSpend — not a ledger, a jar-glancing app</title>
+<meta name="description" content="Not a ledger — a jar-glancing app. Tell it what you made, glance at the jars, know if you're okay.">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -15,9 +15,9 @@
 </head>
 <body>
 <header class="top">
-  <div class="logo" aria-hidden="true">🪣</div>
+  <div class="logo" aria-hidden="true">🫙</div>
   <div>
-    <h1>BucketEasy</h1>
+    <h1>JarSpend</h1>
     <p id="cycleLine" class="sub"></p>
   </div>
   <button id="planBtn" class="icon-btn" aria-label="Plan and settings">⚙️</button>
@@ -27,7 +27,7 @@
   <section id="helpBanner" class="banner help" hidden></section>
   <section class="hero card">
     <div id="glanceAnswer" class="glance" aria-live="polite">
-      <div id="glanceHeadline" class="glance-head">🪣 Ready when you are</div>
+      <div id="glanceHeadline" class="glance-head">🫙 Ready when you are</div>
       <div id="glanceSub" class="glance-sub">Tap “I got paid” and watch the jars fill.</div>
     </div>
     <div class="hero-nums">
@@ -37,18 +37,18 @@
     </div>
     <button id="gotPaidBtn" class="cta">💸 I got paid</button>
     <button id="spentBtn" class="cta spent">🧾 I spent money</button>
-    <p class="hint">Not a ledger — a bucket-glancing app. Glance, know if you're okay, done.</p>
+    <p class="hint">Not a ledger — a jar-glancing app. Glance, know if you're okay, done.</p>
     <button id="syncBtn" class="small-btn">🏦 Sync to my account balance</button>
     <div id="bufferBox" class="buffer-box" hidden>
       <p id="bufferText"></p>
       <div class="row-gap">
-        <button id="applyBufferBtn" class="small-btn">🪣 Apply buffer to buckets</button>
+        <button id="applyBufferBtn" class="small-btn">🫙 Apply buffer to jars</button>
         <button id="removeBufferBtn" class="small-btn">Remove buffer</button>
       </div>
     </div>
   </section>
-  <section aria-label="Your buckets">
-    <div class="row-between"><h2>Your jars</h2><button id="addBucketBtn" class="small-btn">+ Add bucket</button></div>
+  <section aria-label="Your jars">
+    <div class="row-between"><h2>Your jars</h2><button id="addBucketBtn" class="small-btn">+ Add jar</button></div>
     <div id="buckets" class="buckets"></div>
   </section>
   <details class="recent">
@@ -59,7 +59,7 @@
       <p id="historyEmpty" class="hint">Nothing yet.</p>
     </section>
     <section id="spendsSection" aria-label="Recent spends" hidden>
-      <div class="row-between"><h2>Recent outgoing</h2><button id="undoSpendBtn" class="small-btn" disabled>↩ Undo last</button></div>
+      <div class="row-between"><h2>Recent spends</h2><button id="undoSpendBtn" class="small-btn" disabled>↩ Undo last</button></div>
       <ul id="spends" class="history"></ul>
     </section>
   </details>
@@ -82,7 +82,7 @@
     <div id="familyBox" class="note" hidden>
       <strong>💛 Family help</strong> — where should it go?
       <select id="familyDest" aria-label="Family help destination"></select>
-      <p class="hint">Straight to a bucket fills your part of it first; any extra splits normally. No parent account or login — this is just your note of it.</p>
+      <p class="hint">Straight to a jar fills your part of it first; any extra splits normally. No parent account or login — this is just your note of it.</p>
     </div>
     <div id="refundBox" class="note" hidden>
       <strong>Financial-aid refund?</strong> Spread it over
@@ -90,7 +90,7 @@
       so future rent gets reserved instead of everything landing in Fun.
     </div>
     <div id="splitPreview" class="preview" aria-live="polite"></div>
-    <button id="confirmPaid" class="cta" disabled>Split it 🪣</button>
+    <button id="confirmPaid" class="cta" disabled>Split it 🫙</button>
   </div>
 </div>
 
@@ -99,8 +99,39 @@
     <button class="sheet-x" data-close aria-label="Close">✕</button>
     <h2 id="spentTitle">How much went out?</h2>
     <label class="amount-wrap">$<input id="spentAmount" inputmode="decimal" type="number" min="0" step="0.01" placeholder="0.00" aria-label="Amount that went out"></label>
-    <button id="confirmOutgoing" class="cta spent" disabled>🧾 Outgoing</button>
-    <p id="outgoingHint" class="hint">One tap. Comes out of your Fun / Self jar — no categories, no ledger.</p>
+    <p class="spend-q" id="spendBucketQ">Which jar did it come out of? <span class="hint">(pick one — or make a new one)</span></p>
+    <div id="spendBuckets" class="spend-buckets" role="radiogroup" aria-labelledby="spendBucketQ"></div>
+    <button id="newSpendBucketBtn" class="small-btn new-bucket-btn" aria-expanded="false" aria-controls="newSpendBucketBox">+ New jar</button>
+    <div id="newSpendBucketBox" class="note new-bucket-box" hidden>
+      <strong>🫙 New jar</strong>
+      <div class="form">
+        <label>Name <input id="newBucketName" type="text" maxlength="28" placeholder="e.g. Concerts"></label>
+        <div>
+          <span class="form-lbl">Emoji</span>
+          <div class="chips emoji-chips" id="newBucketEmojis" role="radiogroup" aria-label="New jar emoji"></div>
+        </div>
+        <label>Monthly target $ <span class="hint">(optional — blank = no cap)</span>
+          <input id="newBucketTarget" inputmode="decimal" type="number" min="0" step="1" placeholder="blank = no cap"></label>
+      </div>
+      <p id="newBucketHint" class="hint" aria-live="polite"></p>
+      <button id="createSpendBucketBtn" class="cta">Create &amp; choose it</button>
+    </div>
+    <label class="spend-note">Note <span class="hint">(optional)</span>
+      <input id="spentNote" type="text" maxlength="40" placeholder="e.g. tacos with Sam">
+    </label>
+    <div class="imat">
+      <button id="imatBtn" class="small-btn" aria-expanded="false" aria-controls="imatBox">📍 I'm at… <span class="hint">(guess the jar)</span></button>
+      <div id="imatBox" class="note location-ask" hidden>
+        <p class="location-q">Can JarSpend use your location to guess where you are?</p>
+        <p class="hint">Restaurant, gas station, grocery, coffee — it picks the jar for you. Used once, right now: not stored, not tracked, coordinates never kept. Or just tap a type below, no location needed.</p>
+        <div class="row-gap location-choices">
+          <button id="imatYes" class="cta location-yes">Yes, use my location</button>
+          <button id="imatNo" class="small-btn location-no">No thanks</button>
+        </div>
+        <div class="chips" id="placeTypes" role="group" aria-label="What kind of place"></div>
+        <p id="imatStatus" class="hint" aria-live="polite"></p>
+      </div>
+    </div>
     <div class="row-gap">
       <button id="receiptBtn" class="small-btn">📸 Receipt photo <span class="hint">(optional)</span></button>
       <input id="receiptFile" type="file" accept="image/*" capture="environment" hidden aria-label="Receipt photo">
@@ -114,17 +145,10 @@
         <label>Where <span class="hint">(optional)</span> <input id="rMerchant" type="text" maxlength="40"></label>
       </div>
       <p id="receiptNotes" class="hint"></p>
-      <p class="hint">Amount above is what comes out — fix it if the photo misread. Nothing saves until you tap Outgoing. Photo stays on this phone and is discarded.</p>
+      <p class="hint">Amount above is what comes out — fix it if the photo misread. Nothing saves until you tap “Take it out” below. Photo stays on this phone and is discarded.</p>
     </div>
-    <details class="optional">
-      <summary>Pick a jar instead <span class="hint">(optional)</span></summary>
-      <div id="spendBuckets" class="spend-buckets" role="radiogroup" aria-label="Jar it came out of"></div>
-      <label class="spend-note">Note <span class="hint">(optional)</span>
-        <input id="spentNote" type="text" maxlength="40" placeholder="e.g. tacos with Sam">
-      </label>
-      <div id="spendPreview" class="preview" aria-live="polite"></div>
-      <button id="confirmSpend" class="cta spent" disabled>Take it out of this jar</button>
-    </details>
+    <div id="spendPreview" class="preview" aria-live="polite"></div>
+    <button id="confirmSpend" class="cta spent" disabled>Choose a jar first</button>
     <p class="hint">Jar goes below zero? It turns red and next pay refills it first. No fees, no shame.</p>
   </div>
 </div>
@@ -132,7 +156,7 @@
 <div id="bucketSheet" class="sheet-backdrop" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="bucketTitle">
     <button class="sheet-x" data-close aria-label="Close">✕</button>
-    <h2 id="bucketTitle">Bucket</h2>
+    <h2 id="bucketTitle">Jar</h2>
     <div class="form">
       <label>Name <input id="bName" type="text" maxlength="28"></label>
       <label>Emoji <input id="bEmoji" type="text" maxlength="4"></label>
@@ -151,7 +175,7 @@
           </select>
         </label>
         <div id="bCoverFields">
-          <label>Who? (name shown on bucket) <input id="bHelper" type="text" maxlength="28" placeholder="Mom, Grandma, Mom + loans…"></label>
+          <label>Who? (name shown on jar) <input id="bHelper" type="text" maxlength="28" placeholder="Mom, Grandma, Mom + loans…"></label>
           <label>They cover
             <select id="bCoverMode">
               <option value="amount">$ amount per month</option>
@@ -168,7 +192,7 @@
       <label>Share weight % <input id="bWeight" type="number" min="0" max="100" step="1"></label>
       <label>Due day of month <input id="bDue" type="number" min="1" max="31" placeholder="optional"></label>
       <label class="check"><input id="bRollover" type="checkbox"> Leftover rolls to next month</label>
-      <label class="check"><input id="bActive" type="checkbox"> Bucket is on</label>
+      <label class="check"><input id="bActive" type="checkbox"> Jar is on</label>
     </div>
     <p id="bShareNote" class="hint"></p>
     <div class="row-gap">
@@ -177,13 +201,13 @@
       <button id="bDelete" class="small-btn danger">Delete</button>
     </div>
     <hr>
-    <h3>Spent from this bucket?</h3>
+    <h3>Spent from this jar?</h3>
     <div class="row-gap">
       <label class="amount-wrap small">$<input id="spendAmount" inputmode="decimal" type="number" min="0" step="0.01" placeholder="0.00"></label>
       <button id="spendBtn" class="small-btn">Take it out</button>
     </div>
     <p class="hint">One tap, no categories, no ledger. Overspend and it goes negative — next pay refills it first. Skip it entirely if you want.</p>
-    <button id="bSave" class="cta">Save bucket</button>
+    <button id="bSave" class="cta">Save jar</button>
   </div>
 </div>
 
@@ -194,14 +218,14 @@
     <p class="hint">All optional. The jars work without touching any of this.</p>
     <p id="planLocation" class="hint"></p>
     <h3>🏦 Sync to my account balance</h3>
-    <p class="hint">Buckets drift from real life — cash, Venmo, a forgotten swipe. Type what your account actually has and BucketEasy will line the jars back up. No bank login, just the number.</p>
+    <p class="hint">Jars drift from real life — cash, Venmo, a forgotten swipe. Type what your account actually has and JarSpend will line the jars back up. No bank login, just the number.</p>
     <div class="form">
       <label>Actual account balance $ <input id="syncAmount" inputmode="decimal" type="number" step="0.01" placeholder="e.g. 842.17"></label>
     </div>
     <div class="chips" id="syncMethods" role="radiogroup" aria-label="How to adjust"></div>
     <div id="syncPreview" class="preview" aria-live="polite"></div>
     <div class="row-gap">
-      <button id="confirmSync" class="small-btn" disabled>Sync my buckets</button>
+      <button id="confirmSync" class="small-btn" disabled>Sync my jars</button>
       <button id="undoSyncBtn" class="small-btn" hidden>↩ Undo last sync</button>
     </div>
     <p id="syncLast" class="hint"></p>
@@ -221,10 +245,10 @@
     <button id="rolloverNow" class="small-btn">Start new cycle now</button>
     <h3>💛 Help from family</h3>
     <div id="helpSummary"></div>
-    <p class="hint">Tap any bucket to change who covers it — if help starts, stops, or changes amount, your part and pace warnings recalculate automatically. No parent account or login; helpers never see your numbers unless you share them.</p>
+    <p class="hint">Tap any jar to change who covers it — if help starts, stops, or changes amount, your part and pace warnings recalculate automatically. No parent account or login; helpers never see your numbers unless you share them.</p>
     <button id="thankYouBtn" class="small-btn">💌 Copy thank-you snapshot</button>
     <h3>College presets</h3>
-    <p class="hint">Replaces your buckets (money already in them is kept where names match). Edit everything after.</p>
+    <p class="hint">Replaces your jars (money already in them is kept where names match). Edit everything after.</p>
     <div id="presetList" class="preset-list"></div>
     <h3>Backup</h3>
     <div class="row-gap">
@@ -239,10 +263,17 @@
 <div id="onboardSheet" class="sheet-backdrop" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="obTitle">
     <div id="obStep1">
-      <h2 id="obTitle">Hey! Two taps and you're done 🪣</h2>
+      <h2 id="obTitle">Hey! Two taps and you're done 🫙</h2>
       <p class="ob-q">Where are you?</p>
-      <button id="obLocation" class="cta location">📍 Use my location</button>
-      <p id="obLocationStatus" class="hint" aria-live="polite">Just to guess rent/food/gas near you. Optional — or pick below. We keep only the city guess, never your exact location.</p>
+      <div id="obLocationAsk" class="note location-ask">
+        <p class="location-q">📍 Can JarSpend use your location to guess your college town and rent?</p>
+        <p class="hint">Used once, right now — not stored, not tracked. We keep only the city guess (like “Lubbock”), never your exact location. Saying no changes nothing else.</p>
+        <div class="row-gap location-choices">
+          <button id="obLocationYes" class="cta location-yes">Yes, use my location</button>
+          <button id="obLocationNo" class="small-btn location-no">No thanks</button>
+        </div>
+        <p id="obLocationStatus" class="hint" aria-live="polite"></p>
+      </div>
       <div class="ob-choices" role="group" aria-label="How you live">
         <button class="ob-choice" data-living="dorm">🛏️<b>Dorm</b><span>meal plan</span></button>
         <button class="ob-choice" data-living="offcampus">🏠<b>Apartment</b><span>rent + roommates</span></button>
@@ -255,12 +286,12 @@
       <p class="hint">Optional. Just the number — no bank login. Leave it blank to start at zero.</p>
       <label class="amount-wrap">$<input id="obBalance" inputmode="decimal" type="number" step="0.01" placeholder="0.00" aria-label="Current account balance, optional"></label>
       <div class="ob-choices stack" role="group" aria-label="What to do with that money">
-        <button class="ob-choice wide" data-balance="split">🪣<b>Split it into jars</b><span>start with money in them</span></button>
+        <button class="ob-choice wide" data-balance="split">🫙<b>Split it into jars</b><span>start with money in them</span></button>
         <button class="ob-choice wide" data-balance="buffer">🛟<b>Keep it as a buffer</b><span>jars start at zero</span></button>
         <button class="ob-choice wide" data-balance="skip">⏭️<b>Start from zero</b><span>ignore it</span></button>
       </div>
       <button id="obBack" class="small-btn">← Back</button>
-      <p class="hint">Not a ledger — a bucket-glancing app. Glance at the jars, know if you're okay.</p>
+      <p class="hint">Not a ledger — a jar-glancing app. Glance at the jars, know if you're okay.</p>
     </div>
   </div>
 </div>

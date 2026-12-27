@@ -1,4 +1,4 @@
-/* BucketEasy allocation logic — shared by app + tests. Money = integer cents. */
+/* JarSpend allocation logic — shared by app + tests. Money = integer cents. */
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;
@@ -172,7 +172,7 @@
    * Family-help income: either split normally (bucketId null) or go
    * straight to one named bucket. Directed help fills the student's part
    * of that bucket first; anything beyond its room splits normally among
-   * the other open buckets so no money vanishes. A fully covered bucket
+   * the other open jars so no money vanishes. A fully covered bucket
    * has no room, so directed help to it simply splits normally.
    */
   function allocateDirected(buckets, amountCents, bucketId, mode) {
@@ -281,7 +281,7 @@
       .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))[0] || null;
   }
   // Split a starting balance into fresh (zeroed) buckets with the same
-  // waterfall used for pay. Negative balance lands in the open bucket.
+  // waterfall used for pay. Negative balance lands in the open jar.
   function startingSplit(buckets, amountCents, mode) {
     const amount = Math.round(amountCents);
     const zeroed = buckets.map(b => ({ ...b, filledCents: 0 }));
@@ -301,7 +301,7 @@
    * reconcile(buckets, actualCents, method, mode)
    * method 'open': difference (actual - buckets total) is added to /
    *   removed from the open-ended Fun/Self bucket (it may go negative).
-   *   No open bucket -> remainder reported as bucketId '__extra' in
+   *   No open jar -> remainder reported as bucketId '__extra' in
    *   openBucketId so the caller can create one.
    * method 'resplit': ignore current fills, re-split the actual balance
    *   from zero with the waterfall (clears overspend red).
@@ -342,7 +342,7 @@
   /**
    * Apply a remembered buffer cushion into the buckets later: split it
    * with the normal waterfall on top of current fills (overspent red
-   * refills first). Negative buffer comes out of the open bucket.
+   * refills first). Negative buffer comes out of the open jar.
    */
   function applyBuffer(buckets, bufferCents, mode) {
     const amount = Math.round(bufferCents || 0);
@@ -462,6 +462,73 @@
 
 
   /**
+   * "I'm at…" place guess for spend (Brandon): location guesses the
+   * restaurant / gas station / grocery / coffee shop you're at, which
+   * picks the jar. Pure helpers here; app does consent + geolocation +
+   * a no-key OpenStreetMap nearby-places lookup. Coords never stored.
+   */
+  const PLACE_TYPES = {
+    restaurant: { label: 'Restaurant', emoji: '🍔', bucketRe: /eating|restaurant|food/i },
+    gas: { label: 'Gas station', emoji: '⛽', bucketRe: /gas|transport|car/i },
+    grocery: { label: 'Grocery', emoji: '🛒', bucketRe: /grocer/i },
+    coffee: { label: 'Coffee', emoji: '☕', bucketRe: /coffee|eating|food/i },
+    store: { label: 'Store', emoji: '🛍️', bucketRe: /shopping|store|fun|self/i },
+    other: { label: 'Other', emoji: '📍', bucketRe: null },
+  };
+  // OSM tags (amenity/shop) or a place name -> place type, or null.
+  function inferPlaceType(tags, name) {
+    const t = tags || {};
+    const amenity = String(t.amenity || '').toLowerCase();
+    const shop = String(t.shop || '').toLowerCase();
+    if (amenity === 'fuel') return 'gas';
+    if (amenity === 'cafe') return 'coffee';
+    if (['restaurant', 'fast_food', 'bar', 'pub', 'biergarten', 'food_court', 'ice_cream'].includes(amenity)) return 'restaurant';
+    if (['supermarket', 'grocery', 'convenience', 'wholesale'].includes(shop)) return 'grocery';
+    if (shop) return 'store';
+    const hay = String(name || t.name || t.brand || '').toLowerCase();
+    if (!hay) return null;
+    if (/starbucks|coffee|cafe|café|dunkin|espresso/.test(hay)) return 'coffee';
+    if (/shell|chevron|exxon|mobil|texaco|valero|quiktrip|racetrac|gas|fuel|petrol/.test(hay)) return 'gas';
+    if (/kroger|aldi|h-e-b|heb\b|trader joe|safeway|publix|whole foods|grocery|supermarket|market/.test(hay)) return 'grocery';
+    if (/pizza|burger|taco|grill|kitchen|diner|restaurant|chipotle|mcdonald|wendy|subway|panera|sushi|bbq|bakery|deli/.test(hay)) return 'restaurant';
+    if (/walmart|target|store|shop|mall/.test(hay)) return 'store';
+    return null;
+  }
+  function suggestBucketForPlaceType(type, buckets) {
+    const info = PLACE_TYPES[type];
+    if (!info || !info.bucketRe) return null;
+    const usable = (buckets || []).filter(b => b.active !== false && !coverInfo(b).fullyCovered);
+    // Coffee prefers a Coffee jar, then Eating Out (regex order handles it
+    // only if Coffee sorts first — so try exact-ish first).
+    if (type === 'coffee') {
+      const c = usable.find(b => /coffee/i.test(b.name));
+      if (c) return c.id;
+    }
+    const hit = usable.find(b => info.bucketRe.test(b.name));
+    return hit ? hit.id : null;
+  }
+  // Parse an Overpass nearby-places response: first named element whose
+  // tags infer a type. Returns {name, type} or null.
+  function parseNearbyPlaces(json) {
+    const els = json && Array.isArray(json.elements) ? json.elements : [];
+    for (const el of els) {
+      const tags = (el && el.tags) || {};
+      const name = tags.name || tags.brand || null;
+      const type = inferPlaceType(tags, name);
+      if (type) return { name: name || PLACE_TYPES[type].label, type };
+    }
+    return null;
+  }
+  // Overpass QL: named food/fuel/grocery/coffee/shop places within ~180m.
+  function nearbyPlacesQuery(lat, lon) {
+    const r = 180, at = `(around:${r},${lat},${lon})`;
+    return `[out:json][timeout:8];(` +
+      `node["amenity"~"^(restaurant|fast_food|cafe|bar|pub|fuel|food_court|ice_cream)$"]${at};` +
+      `way["amenity"~"^(restaurant|fast_food|cafe|bar|pub|fuel|food_court|ice_cream)$"]${at};` +
+      `node["shop"]${at};way["shop"]${at};);out center tags 20;`;
+  }
+
+  /**
    * Location guess (optional, never blocks onboarding). College towns
    * with a rough cost tier; defaults are starting guesses only and
    * everything stays editable in Plan. Coordinates are used in the
@@ -570,7 +637,37 @@
   }
 
   /**
-   * One-tap "Outgoing": no bucket choice required. Money comes out of
+   * Spend requires a bucket (Brandon): choose an existing jar or make a
+   * new one inline. canConfirmSpend is the gate — amount > 0 AND a real,
+   * active, not-fully-covered bucket chosen. No generic outgoing.
+   */
+  function canConfirmSpend(buckets, bucketId, amountCents) {
+    if (!bucketId || !(amountCents > 0)) return false;
+    const b = buckets.find(x => x.id === bucketId);
+    return !!b && b.active !== false && !coverInfo(b).fullyCovered;
+  }
+  // Build a bucket from the inline "+ New jar" form. Name required
+  // (null if blank); emoji defaults 🫙; target optional (null = no cap);
+  // small default weight so it joins future splits gently.
+  function makeSpendBucket(buckets, opts) {
+    const name = String((opts && opts.name) || '').trim().slice(0, 28);
+    if (!name) return null;
+    const target = opts && opts.targetCents != null && opts.targetCents > 0
+      ? Math.round(opts.targetCents) : null;
+    return {
+      id: (opts && opts.id) || null, name,
+      emoji: String((opts && opts.emoji) || '').trim().slice(0, 4) || '🫙',
+      color: (opts && opts.color) || '#7c4dff',
+      targetCents: target, weight: 5, dueDay: null, rollover: true,
+      filledCents: 0, active: true,
+      sortOrder: buckets.reduce((m, b) => Math.max(m, (b.sortOrder ?? -1) + 1), 0),
+      cover: { type: 'me', helperName: '', coverCents: null, coverPct: null, loanCents: null, trackBorrowed: false },
+    };
+  }
+
+  /**
+   * Legacy one-tap "Outgoing" (no longer used by the UI — spend now
+   * requires choosing a bucket). Kept for old saves/tests compat. Money comes out of
    * the open-ended Fun/Self bucket (that's what it's for); if there is
    * none, the fullest everyday bucket; fully covered buckets never.
    */
@@ -617,13 +714,13 @@
       status = 'okay'; headline = "✅ You're okay";
       subline = `Jars are ${pct}% full. Keep doing what you're doing.`;
     } else if (pct != null && pct >= 35) {
-      status = 'getting-there'; headline = '🪣 Getting there';
+      status = 'getting-there'; headline = '🫙 Getting there';
       subline = `Jars are ${pct}% full${rent ? ` · $${Math.max(0, Math.round((studentTarget(rent) - rent.filledCents) / 100))} to go on ${rent.name}` : ''}.`;
     } else if (filledCents > 0) {
       status = 'starting'; headline = '🌱 Just getting started';
       subline = rent ? `$${Math.max(0, Math.round((studentTarget(rent) - rent.filledCents) / 100))} to go on ${rent.name} — it fills first.` : 'Next pay fills the jars.';
     } else {
-      status = 'empty'; headline = '🪣 Ready when you are';
+      status = 'empty'; headline = '🫙 Ready when you are';
       subline = 'Tap “I got paid” and watch the jars fill.';
     }
     return { status, headline, subline, filledCents, targetCents, pct, toGoCents,
@@ -636,5 +733,5 @@
     return pool.map(b => ({ id: b.id, pct: total > 0 ? (b.weight || 0) / total * 100 : 100 / pool.length }));
   }
 
-  return { allocate, allocateDirected, applyAllocations, undoAllocations, spendFromBucket, undoSpend, bucketsTotal, openBucket, startingSplit, reconcile, applyBuffer, parseReceiptText, suggestBucketForReceipt, rolloverCycle, normalizeWeights, splitByWeights, coverInfo, studentTarget, loanCoveredCents, totalCoveredCents, guessFromCoords, tierForCityState, parseReverseGeocode, locationDefaults, outgoingBucket, spendOutgoing, glanceStatus, COLLEGE_TOWNS, TIER_DEFAULTS };
+  return { allocate, allocateDirected, applyAllocations, undoAllocations, spendFromBucket, undoSpend, bucketsTotal, openBucket, startingSplit, reconcile, applyBuffer, parseReceiptText, suggestBucketForReceipt, rolloverCycle, normalizeWeights, splitByWeights, coverInfo, studentTarget, loanCoveredCents, totalCoveredCents, guessFromCoords, tierForCityState, parseReverseGeocode, locationDefaults, outgoingBucket, spendOutgoing, canConfirmSpend, makeSpendBucket, inferPlaceType, suggestBucketForPlaceType, parseNearbyPlaces, nearbyPlacesQuery, PLACE_TYPES, glanceStatus, COLLEGE_TOWNS, TIER_DEFAULTS };
 });

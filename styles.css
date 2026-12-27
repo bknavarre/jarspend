@@ -128,7 +128,7 @@ main{max-width:640px;margin:0 auto}
 #receiptImg[hidden]{display:none}
 #receiptBox .form{margin-bottom:4px}
 
-/* Glanceable home: not a ledger, a bucket-glancing app */
+/* Glanceable home: not a ledger, a jar-glancing app */
 .glance{border-radius:16px;padding:16px;margin-bottom:14px;background:#f3efff;border:2px solid #e7e0ff;text-align:center}
 .glance.okay{background:#d9f7ec;border-color:#8fe3c8}
 .glance.careful{background:#ffe3e3;border-color:#ffc9c9}
@@ -156,3 +156,28 @@ details.optional{margin-top:8px}
 .ob-choice.wide b{grid-column:2}
 .ob-choice.wide span{grid-column:2}
 @media(max-width:380px){.ob-choices{grid-template-columns:1fr}.ob-choice{min-height:72px}}
+
+/* Spend: jar required, inline new jar */
+.spend-q{font-weight:800;font-size:17px;margin:16px 0 10px}
+.new-bucket-btn{margin-top:10px}
+.new-bucket-box{margin-top:10px}
+.new-bucket-box .form{margin:8px 0}
+.form-lbl{font-weight:700}
+.emoji-chips{margin:6px 0 0}
+.emoji-chip{min-height:52px;min-width:52px;font-size:22px;padding:8px 12px}
+#createSpendBucketBtn{min-height:56px;font-size:18px}
+#spentSheet .spend-note{margin-top:14px}
+#confirmSpend{margin-top:12px}
+
+/* Location consent ask */
+.location-ask{margin:12px 0}
+.location-q{font-size:18px;font-weight:900;margin:2px 0 6px}
+.location-choices{align-items:stretch}
+.cta.location-yes{flex:1;min-height:56px;font-size:17px;background:#fff;color:var(--accent);border:3px solid #d9ceff}
+.location-no{min-height:56px;justify-content:center}
+#obLocationStatus{margin-bottom:2px}
+
+/* I'm at… place guess */
+.imat{margin-top:14px}
+#placeTypes{margin:10px 0 4px}
+#placeTypes .chip[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
