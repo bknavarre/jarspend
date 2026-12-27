@@ -1,0 +1,146 @@
+# Payday Buckets 🪣
+
+A super-easy budget app for college students, built for Abbie. **Not a ledger.**
+You tell it what you made — shift, paycheck, tips, gig, allowance, aid refund —
+and it splits the money into visual buckets. Rent fills heavy until it's
+covered, then rent drops out and food/gas/self automatically get bigger shares.
+
+No account. No bank link. No tracking. Data lives in `localStorage` on her phone.
+
+## Try it / put it on her phone
+
+The app is plain static files (`index.html`, `styles.css`, `app.js`, `logic.js`,
+`manifest.webmanifest`, `sw.js`, icons). Any static host works:
+
+- **GitHub Pages (recommended):** create a repo, drop these files in, enable
+  Pages, send Abbie the URL. She opens it, then:
+  - iPhone Safari: Share ⎙ → **Add to Home Screen**
+  - Android Chrome: ⋮ → **Install app** (or the in-app "Add to home screen" button)
+- **Cloudflare Pages / Netlify Drop:** drag the folder in, same result.
+- Opening `index.html` directly from disk also works for a look, but install +
+  offline (service worker) need HTTPS hosting.
+
+Once installed it works fully offline. **Backup:** ⚙️ Plan → Export backup
+(JSON) before switching phones; Import restores it. Clearing browser data
+erases the buckets, so the export matters.
+
+## How the split works (the waterfall)
+
+Each bucket has a **monthly target** (rent $650) and a **weight** (rent 45%).
+On every payment:
+
+1. Buckets already at target sit out.
+2. Remaining weights **re-normalize to 100%** — Brandon's original
+   60/20/20/10 (=110%) becomes 54.5/18.2/18.2/9.1 until rent fills, then
+   40/40/20 after. Weights are priorities, not literal percents.
+3. No bucket gets more than its remaining target. If a big check finishes
+   rent mid-split, the overflow is **re-split** among the still-open buckets
+   at their new shares, in the same payment.
+4. An open-ended bucket (Fun/Self, no cap) catches whatever is left, so
+   money never vanishes. If none exists, one is created.
+5. All math is integer cents with largest-remainder rounding — splits always
+   sum exactly to the amount entered.
+
+**Priority mode** (⚙️ Plan) is the alternative: buckets fill one at a time in
+list order — rent completely first, then the next. Percentage mode is the
+default because food/gas still need money while rent is filling.
+
+**Undo** reverses the last payment exactly (allocations are stored).
+**Spend** is optional and one-tap: tap a bucket → "Spent from this bucket?"
+→ amount out. No categories, no transaction list. Skip it and the app still
+works as a pure allocation habit.
+
+## College presets & recommended percentages
+
+Onboarding asks living situation + how she gets paid + rough monthly income
++ rent share, then scales targets toward her income (clamped 0.6×–1.3× so
+numbers stay realistic). Everything is editable after.
+
+### 🏠 Off-campus apartment (rent + roommates) — default
+| Bucket | Target | Weight | Why |
+|---|---|---|---|
+| Rent | $650 | 45% | The boss level. Heavy until covered, due day 1, pace warnings. |
+| Groceries | $220 | 15% | Real food, separate from fun food so neither lies. |
+| Eating Out | $120 | 8% | College social life is eating out; budget it, don't ban it. |
+| Gas / Transport | $140 | 9% | Lubbock = driving. Parking permits spike here. |
+| Utilities + Wi-Fi | $90 | 7% | Roommate-split bills people forget until shutoff notices. |
+| Phone | $55 | 4% | Small, fixed, due-dated. |
+| School / Books | $80 | 4% | Rolls over to absorb textbook/access-code spikes. |
+| Savings | $75 | 5% | Small enough to survive, builds the emergency cushion. |
+| Fun / Self | no cap | 3% | Open-ended overflow catcher; grows once rent is done. |
+
+Plan total ≈ $1,430/mo. At ~$900/mo income the targets scale down and the
+weights still work — rent just takes more shifts to cover, which the pace
+banner calls out honestly.
+
+### 🛏️ Dorm + meal plan
+Snacks/Extras 20% ($120) · Eating Out 15% ($100) · School/Books 15% ($100) ·
+Transport/Parking 10% ($80) · Phone 10% ($55) · Laundry/Toiletries 8% ($50) ·
+Savings 10% ($75) · Fun/Self 12% (open). Housing/food are prepaid, so the
+danger is death-by-snacks and start-of-semester spikes — hence School rolls over.
+
+### 🏡 Living at home
+Savings 30% ($200) · Gas 18% ($140) · School 14% ($100) · Food/Eating Out 14%
+($120) · Phone 8% ($55) · Fun 16% (open). No rent = the one time in life
+30% savings is easy. Take it.
+
+### 🏛️ Greek life / org dues
+Dues 32% ($250, due day 1) · Groceries 16% ($180) · Eating Out/Social 13%
+($140) · Gas 10% ($120) · School 8% ($80) · Savings 7% ($60) · Phone 6% ($55) ·
+Fun 8% (open). Dues behave like rent: fixed, dated, non-negotiable.
+
+### 🪣 Keep it simple (Brandon's original)
+Rent 55% ($650) · Food 18% ($250) · Gas 12% ($140) · Self 15% (open).
+
+**Add-bucket suggestions** built in: Travel Home ✈️, Subscriptions 🎧,
+Giving 💛, Textbooks 📖, Car/Repairs 🚗, Emergency 🛟, Coffee ☕.
+
+## College-specific features
+
+- **Income types:** Shift / Paycheck / Tips / Gig / Allowance / Aid refund / Other.
+- **Financial-aid refund spread:** choosing "Aid refund" asks how many months
+  to spread it over (default 4). Targets scale ×months for that split, so a
+  $2,500 refund reserves future rent instead of dumping $1,070 into Fun
+  (verified in tests). Buckets show "Reserved ahead ✓" above 100%.
+- **Semester mode:** 16-week cycle from a start date instead of monthly,
+  for students who think in semesters. Monthly mode has a custom reset day
+  (e.g. rent due date).
+- **Rollover per bucket:** School/Savings/Rent leftovers carry forward
+  (including reserves above target); Groceries/Eating Out leftovers sweep
+  into the open bucket at cycle end. New cycle auto-starts with a toast.
+- **Rent pace banner:** "$130 to go on Rent, due in 5 days — on pace," or a
+  warning with the $/day needed. When rent completes: confetti + "the rest
+  just got a bigger share."
+- **Customization:** add/edit/delete/reorder buckets; name, emoji, color,
+  target (blank = no cap), weight, due day, rollover, on/off. Edit screen
+  shows the bucket's effective share of the next payment live.
+- **Accessibility/mobile:** 48px+ tap targets, big type, labels/roles,
+  focus outlines, `prefers-reduced-motion` respected, safe-area padding.
+
+## Example walkthrough
+
+Off-campus preset, $184 shift:
+Rent +$83 (45%) · Groceries +$28 · Gas +$17 · Eating Out +$15 · Utilities +$13 ·
+Savings +$9 · Phone +$7 · School +$7 · Fun +$5 (rounding to the cent in-app).
+Once Rent hits $650 it exits; the next $184 splits Groceries ~27%, Gas ~16%,
+Eating Out ~15%… — same weights, bigger shares, zero settings changed.
+
+## Tests
+
+`node test-logic.mjs` — 14 cases, all passing: weight normalization
+(60/20/20/10), rent filling mid-split with overflow re-split, post-rent
+re-normalization (40/40/20), cent rounding sums, overflow-to-Extra,
+priority waterfall order, undo restoration, rollover carry + sweep,
+zero income, and a $2,500 refund respecting every cap.
+`logic.js` is shared verbatim between the app and the tests.
+
+## Privacy & limits (honest)
+
+- Amounts only, on-device. Nothing leaves the phone; there is no server.
+- It does not move real money or know her bank balance — it's an allocation
+  habit/visual, like cash-stuffing envelopes. She still pays rent from her bank.
+- One device in v1 (export/import to move). Parent read-only view, sync, and
+  streaks are possible later; validate with Abbie + friends first.
+- Research context: `../paycheck-buckets-app-research.md` — the concept
+  exists (RexFlow, North, Ledgium), but target-driven reallocation +
+  shift-first input + no ledger is the gap this fills.
