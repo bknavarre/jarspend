@@ -1,4 +1,4 @@
-/* Payday Buckets allocation logic — shared by app + tests. Money = integer cents. */
+/* BudgEasy allocation logic — shared by app + tests. Money = integer cents. */
 (function (root, factory) {
   const api = factory();
   if (typeof module === 'object' && module.exports) module.exports = api;

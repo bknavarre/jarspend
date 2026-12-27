@@ -1,4 +1,4 @@
-# Payday Buckets 🪣
+# BudgEasy 🪣
 
 A super-easy budget app for college students, built for Abbie. **Not a ledger.**
 You tell it what you made — shift, paycheck, tips, gig, allowance, aid refund —
