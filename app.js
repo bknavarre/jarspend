@@ -39,7 +39,7 @@ const PRESETS = {
       ['Rent', '🏠', '#7c4dff', 650, 55, 1, true], ['Food', '🍔', '#00b894', 250, 18, null, false],
       ['Gas', '⛽', '#f39c12', 140, 12, null, false], ['Self', '🎉', '#fd79a8', null, 15, null, true]] },
 };
-const INCOME_TYPES = [['shift', '🕐 Shift'], ['check', '🧾 Paycheck'], ['tips', '💵 Tips'],
+const INCOME_TYPES = [['pay', '💸 Pay'], ['shift', '🕐 Shift'], ['check', '🧾 Paycheck'], ['tips', '💵 Tips'],
   ['gig', '🚗 Gig'], ['allowance', '🎁 Allowance'], ['family', '💛 Family help'], ['refund', '🏫 Aid refund'], ['other', '✨ Other']];
 
 function presetBuckets(key, opts = {}) {
@@ -48,9 +48,15 @@ function presetBuckets(key, opts = {}) {
   const targetSum = p.buckets.reduce((s, b) => s + (b[3] || 0), 0);
   // Scale targets toward stated income (keep within 0.6x–1.3x so numbers stay sane)
   let scale = income > 0 && targetSum > 0 ? Math.min(1.3, Math.max(0.6, income / targetSum)) : 1;
+  const d = opts.defaults || {};
+  const guessFor = name => /rent/i.test(name) ? d.rent : /grocer/i.test(name) ? d.groceries
+    : /eating|food/i.test(name) ? d.eatingOut : /gas|transport/i.test(name) ? d.gas
+    : /utilit/i.test(name) ? d.utilities : /phone/i.test(name) ? d.phone
+    : /school|book/i.test(name) ? d.school : /saving/i.test(name) ? d.savings : null;
   return p.buckets.map((b, i) => ({
     id: uid(), name: b[0], emoji: b[1], color: b[2],
-    targetCents: b[3] == null ? null : Math.round((b[0] === 'Rent' && opts.rent ? opts.rent : b[3] * scale)) * 100,
+    targetCents: b[3] == null ? null : Math.round((b[0] === 'Rent' && opts.rent ? opts.rent
+      : (guessFor(b[0]) != null && !income ? guessFor(b[0]) : b[3] * scale))) * 100,
     weight: b[4], dueDay: b[5], rollover: b[6], filledCents: 0, active: true, sortOrder: i,
     cover: { type: 'me', helperName: '', coverCents: null, coverPct: null, loanCents: null, trackBorrowed: false },
   }));
@@ -67,6 +73,7 @@ function ensureState(s) {
   if (!Array.isArray(s.history)) s.history = [];
   if (s.lastSpendBucketId === undefined) s.lastSpendBucketId = null;
   if (typeof s.bufferCents !== 'number') s.bufferCents = 0;
+  if (s.locationGuess === undefined) s.locationGuess = null;
   return s;
 }
 function save() { localStorage.setItem(KEY, JSON.stringify(state)); }
@@ -74,7 +81,7 @@ function freshState(presetKey, opts) {
   return { version: 1, onboarded: true, preset: presetKey, mode: 'percentage',
     cycleType: 'monthly', resetDay: 1, semesterStart: '', cycleStart: cycleStartFor(new Date(), 'monthly', 1, ''),
     buckets: presetBuckets(presetKey, opts), history: [], spends: [], lastSpendBucketId: null,
-    bufferCents: 0, incomeType: opts.incomeType || 'shift' };
+    bufferCents: 0, incomeType: opts.incomeType || 'pay', locationGuess: opts.locationGuess || null, living: presetKey };
 }
 function cycleStartFor(now, type, resetDay, semStart) {
   if (type === 'semester' && semStart) return semStart;
@@ -107,11 +114,14 @@ function render() {
   const filled = active.reduce((s, b) => s + b.filledCents, 0);
   const target = active.reduce((s, b) => s + (L.studentTarget(b) || 0), 0); // your part only; help comes off the top
   const income = state.history.reduce((s, h) => s + h.amountCents, 0);
+  const glance = L.glanceStatus(state.buckets);
+  $('#glanceHeadline').textContent = glance.headline;
+  $('#glanceSub').textContent = glance.subline;
+  $('#glanceAnswer').className = 'glance ' + glance.status;
   $('#totalFilled').textContent = money(filled);
-  $('#totalTarget').textContent = money(target);
-  $('#cycleIncome').textContent = money(income);
-  const end = cycleEnd();
-  $('#cycleLine').textContent = `${state.cycleType === 'semester' ? 'Semester' : 'Monthly'} cycle · resets ${end.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}`;
+  $('#glancePct').textContent = glance.pct == null ? '—' : glance.pct + '%';
+  $('#totalTarget').textContent = money(glance.toGoCents);
+  $('#cycleLine').textContent = 'Not a ledger — a bucket-glancing app';
   renderPace(active, income);
   renderHelpBanner(active);
   const buffer = state.bufferCents || 0;
@@ -131,9 +141,7 @@ function render() {
     const coverPct = gross ? Math.min(100, covered / gross * 100) : (info.fullyCovered ? 100 : 0);
     const minePct = gross ? Math.max(0, Math.min(100 - coverPct, b.filledCents / gross * 100)) : (info.fullyCovered || over ? 0 : 100);
     const totalPct = gross ? Math.round(Math.max(0, Math.min(100, (covered + b.filledCents) / gross * 100))) : null;
-    const gets = done ? '' : over ? ' · next pay fills this first'
-      : anyOver ? ' · after the red bucket refills'
-      : ` · gets ~${Math.round(shares[b.id] || 0)}% next`;
+    const gets = '';
     let amt, coverLine = '', badge = '';
     if (info.fullyCovered) {
       amt = gross ? `${money(gross)} total · your part $0` : 'your part $0';
@@ -142,11 +150,11 @@ function render() {
         : `${info.icon} ${escapeHtml(info.sourceLabel)} covers ${gross ? 'all ' + money(gross) : 'it all'}`;
       badge = `<span class="badge ${info.type === 'loan' ? 'loan' : 'help'}">${info.icon} Covered ✓</span>`;
     } else if (covered > 0 && gross) {
-      amt = `your part ${money(b.filledCents)} / ${money(mine)}${gets}`;
+      amt = done ? `${money(b.filledCents)} in · covered ✓` : `${money(Math.max(0, mine - b.filledCents))} to go · ${money(b.filledCents)} in`;
       coverLine = `${info.icon} ${escapeHtml(b.name)} ${money(gross)} — ${escapeHtml(info.sourceLabel)} covers ${money(covered)}, your part ${money(mine)}`;
       if (done) badge = `<span class="badge">${reserve ? 'Reserved ahead ✓' : 'Your part DONE 🎉'}</span>`;
     } else {
-      amt = `${money(b.filledCents)}${gross ? ' / ' + money(gross) : ' · no cap'}${gets}`;
+      amt = gross ? (done ? `${money(b.filledCents)} in · covered ✓` : `${money(Math.max(0, gross - b.filledCents))} to go · ${money(b.filledCents)} in`) : `${money(b.filledCents)} in`;
       if (done) badge = `<span class="badge">${reserve ? 'Reserved ahead ✓' : 'DONE 🎉'}</span>`;
     }
     if (over) badge = `<span class="badge over">⚠️ Over by ${money(-b.filledCents)} — next pay fills this first</span>`;
@@ -160,8 +168,8 @@ function render() {
     </button>`;
   }).join('');
   document.querySelectorAll('.bucket').forEach(el => el.onclick = () => openBucket(el.dataset.id));
-  $('#history').innerHTML = state.history.slice().reverse().slice(0, 12).map(h =>
-    `<li><span>${labelFor(h.type)}<div class="when">${new Date(h.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</div></span><b>+${money(h.amountCents)}</b></li>`).join('');
+  $('#history').innerHTML = state.history.slice().reverse().slice(0, 5).map(h =>
+    `<li><span>${labelFor(h.type)}</span><b>+${money(h.amountCents)}</b></li>`).join('');
   $('#historyEmpty').hidden = state.history.length > 0;
   $('#undoBtn').disabled = !state.history.length;
   const spends = state.spends || [];
@@ -169,7 +177,7 @@ function render() {
   $('#spends').innerHTML = spends.slice().reverse().slice(0, 5).map(s => {
     const b = state.buckets.find(x => x.id === s.bucketId);
     const label = s.note ? escapeHtml(s.note) : escapeHtml(b ? b.name : 'Bucket');
-    return `<li class="spend"><span>${b ? b.emoji : '🧾'} ${label}<div class="when">${escapeHtml(b ? b.name : '')} · ${new Date(s.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</div></span><b>-${money(s.amountCents)}</b></li>`;
+    return `<li class="spend"><span>${b ? b.emoji : '🧾'} ${label}</span><b>-${money(s.amountCents)}</b></li>`;
   }).join('');
   $('#undoSpendBtn').disabled = !spends.length;
 }
@@ -186,12 +194,7 @@ function renderHelpBanner(active) {
 function renderPace(active, income) {
   const banner = $('#paceBanner');
   const rent = active.find(b => /rent|dues/i.test(b.name) && L.studentTarget(b) > 0 && b.filledCents < L.studentTarget(b));
-  if (!rent) {
-    const doneRent = active.find(b => /rent|dues/i.test(b.name) && L.studentTarget(b) != null && b.filledCents >= L.studentTarget(b));
-    if (doneRent) { banner.hidden = false; banner.className = 'banner good'; banner.textContent = `🎉 ${doneRent.name} is covered! Now every dollar splits bigger into the other buckets.`; }
-    else banner.hidden = true;
-    return;
-  }
+  if (!rent) { banner.hidden = true; return; }
   const now = new Date();
   let due = new Date(now.getFullYear(), now.getMonth(), rent.dueDay || 1);
   if (due < now) due.setMonth(due.getMonth() + 1);
@@ -204,10 +207,7 @@ function renderPace(active, income) {
   if (days <= 10 && perDay > pacePerDay * 0.6) {
     banner.className = 'banner';
     banner.textContent = `⏰ ${rent.name} needs ${money(need)} more in ${days} day${days > 1 ? 's' : ''} (about ${money(Math.round(perDay))}/day). Extra shift money will mostly land here until it's covered.`;
-  } else {
-    banner.className = 'banner good';
-    banner.textContent = `🏠 ${money(need)} to go on ${rent.name}, due in ${days} days. You're on pace.`;
-  }
+  } else banner.hidden = true; // on pace: glance headline already says so
 }
 const labelFor = t => (INCOME_TYPES.find(x => x[0] === t) || ['', t])[1];
 const escapeHtml = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -237,7 +237,7 @@ document.querySelectorAll('.sheet-backdrop').forEach(s => s.addEventListener('cl
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheets(); });
 
 /* ---------- Got paid ---------- */
-let incomeType = 'shift';
+let incomeType = 'pay';
 function buildIncomeChips() {
   $('#incomeTypes').innerHTML = INCOME_TYPES.map(([v, l]) =>
     `<button class="chip" role="radio" aria-checked="${v === incomeType}" data-v="${v}">${l}</button>`).join('');
@@ -292,7 +292,7 @@ function preview() {
       <span class="pamt">+${money(a.amountCents)}</span></div>`;
   }).join('') + (incomeType === 'refund' ? '<p class="hint">Targets scaled × months so this reserves future rent/bills instead of blowing out Fun.</p>' : '');
 }
-$('#gotPaidBtn').onclick = () => { incomeType = state.incomeType || 'shift'; buildIncomeChips(); $('#paidAmount').value = ''; preview(); openSheet('#paidSheet'); };
+$('#gotPaidBtn').onclick = () => { incomeType = state.incomeType || 'pay'; buildIncomeChips(); $('#paidAmount').value = ''; preview(); openSheet('#paidSheet'); };
 $('#paidAmount').addEventListener('input', preview);
 $('#refundMonths').addEventListener('input', preview);
 $('#familyDest').addEventListener('change', preview);
@@ -376,6 +376,11 @@ function spendPaceText(b, afterCents) {
 function spendPreview() {
   const cents = Math.round((parseFloat($('#spentAmount').value) || 0) * 100);
   const b = state.buckets.find(x => x.id === spendBucketId);
+  const out = L.outgoingBucket(state.buckets);
+  $('#confirmOutgoing').disabled = !(cents > 0 && out);
+  $('#outgoingHint').textContent = out
+    ? `One tap. Comes out of ${out.emoji} ${out.name} (${money(out.filledCents)} in it) — no categories, no ledger.`
+    : 'Every jar is covered by family/loans — nothing to take out of. 💛';
   $('#confirmSpend').disabled = !(cents > 0 && b);
   if (!b) { $('#spendPreview').innerHTML = ''; return; }
   if (cents <= 0) {
@@ -439,10 +444,21 @@ $('#confirmSpend').onclick = () => {
     const meta = $('#receiptBox').hidden ? null : {
       receipt: true,
       merchant: $('#rMerchant').value.trim().slice(0, 40) || null,
-      receiptDate: $('#rDate').value || null,
       tipCents: $('#rTip').value === '' ? null : Math.round((parseFloat($('#rTip').value) || 0) * 100),
     };
     recordSpend(spendBucketId, cents, $('#spentNote').value, meta);
+  }
+};
+$('#confirmOutgoing').onclick = () => {
+  const cents = Math.round((parseFloat($('#spentAmount').value) || 0) * 100);
+  const out = L.outgoingBucket(state.buckets);
+  if (cents > 0 && out) {
+    const meta = $('#receiptBox').hidden ? { outgoing: true } : {
+      outgoing: true, receipt: true,
+      merchant: $('#rMerchant').value.trim().slice(0, 40) || null,
+      tipCents: $('#rTip').value === '' ? null : Math.round((parseFloat($('#rTip').value) || 0) * 100),
+    };
+    recordSpend(out.id, cents, $('#spentNote').value || 'Outgoing', meta);
   }
 };
 $('#undoSpendBtn').onclick = () => {
@@ -499,9 +515,6 @@ async function ocrReceipt(file) {
 function fillReceiptConfirm(parsed, rawText) {
   $('#receiptBox').hidden = false;
   $('#rMerchant').value = parsed.merchant || '';
-  $('#rDate').value = parsed.date || '';
-  $('#rSubtotal').value = parsed.subtotalCents == null ? '' : (parsed.subtotalCents / 100).toFixed(2);
-  $('#rTax').value = parsed.taxCents == null ? '' : (parsed.taxCents / 100).toFixed(2);
   $('#rTip').value = parsed.tipCents == null ? '' : (parsed.tipCents / 100).toFixed(2);
   receiptBaseCents = parsed.printedTotalCents != null ? parsed.printedTotalCents
     : (parsed.subtotalCents != null ? parsed.subtotalCents + (parsed.taxCents || 0) : null);
@@ -532,7 +545,7 @@ $('#receiptFile').addEventListener('change', async e => {
     fillReceiptConfirm(parsed, text);
     $('#receiptStatus').textContent = parsed.amountCents != null
       ? '📸 Read it — check the amount, tip, and bucket below, fix anything, then tap “Take it out”. Nothing is saved yet.'
-      : '📸 Couldn\'t find a total on that one — type the amount yourself below. Merchant/date may be filled in.';
+      : '📸 Couldn\'t find a total on that one — just type the amount above.';
     if (parsed.amountCents == null) $('#spentAmount').focus();
   } catch (err) {
     // Offline / CDN blocked / OCR crash: manual entry, prefilled bucket.
@@ -544,14 +557,12 @@ $('#receiptFile').addEventListener('change', async e => {
     e.target.value = ''; // discard the file reference; photo never stored
   }
 });
-// Editing tip/subtotal/tax recomputes the amount to take out.
-['rTip', 'rSubtotal', 'rTax'].forEach(id => document.getElementById(id).addEventListener('input', () => {
-  const sub = parseFloat($('#rSubtotal').value), tax = parseFloat($('#rTax').value) || 0;
+// Editing the (often handwritten) tip recomputes the amount.
+document.getElementById('rTip').addEventListener('input', () => {
   const tip = parseFloat($('#rTip').value) || 0;
-  if (!Number.isNaN(sub)) $('#spentAmount').value = (sub + tax + tip).toFixed(2);
-  else if (receiptBaseCents != null) $('#spentAmount').value = ((receiptBaseCents / 100) + tip).toFixed(2);
+  if (receiptBaseCents != null) $('#spentAmount').value = ((receiptBaseCents / 100) + tip).toFixed(2);
   spendPreview();
-}));
+});
 $('#rMerchant').addEventListener('input', () => { $('#spentNote').value = $('#rMerchant').value; });
 
 /* ---------- Bucket edit ---------- */
@@ -688,7 +699,7 @@ function renderSync() {
   const actual = syncActualCents();
   $('#undoSyncBtn').hidden = !state.lastSyncUndo;
   $('#syncLast').textContent = state.lastSync
-    ? `Last synced ${new Date(state.lastSync.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} at ${money(state.lastSync.actualCents)} (${state.lastSync.method === 'resplit' ? 're-split' : 'adjusted ' + (open ? open.name : 'Extra')}).`
+    ? `Last synced at ${money(state.lastSync.actualCents)} (${state.lastSync.method === 'resplit' ? 're-split' : 'adjusted ' + (open ? open.name : 'Extra')}).`
     : '';
   if (actual == null) {
     $('#confirmSync').disabled = true;
@@ -743,6 +754,10 @@ $('#undoSyncBtn').onclick = () => {
   save(); render(); renderPlan(); toast('↩ Sync undone');
 };
 function renderPlan() {
+  const lg = state.locationGuess;
+  $('#planLocation').textContent = lg && lg.city
+    ? `📍 Location guess: ${lg.city}${lg.state ? ', ' + lg.state : ''} (${(L.locationDefaults(lg.tier).label)}) — rent/food/gas started from there. Edit any jar to change it.`
+    : '';
   renderSync();
   const lines = helpLines();
   const loan = L.loanCoveredCents(state.buckets);
@@ -758,7 +773,6 @@ function renderPlan() {
     : 'Buckets fill one at a time in list order — rent completely first, then the next. Best if rent anxiety is the whole point.';
   $('#cycleType').value = state.cycleType;
   $('#resetDay').value = state.resetDay;
-  $('#semesterStart').value = state.semesterStart || '';
   presetCards($('#presetList'), k => {
     if (!confirm(`Switch to "${PRESETS[k].label}"? Money in matching buckets is kept.`)) return;
     const old = Object.fromEntries(state.buckets.map(b => [b.name.toLowerCase(), b]));
@@ -803,7 +817,6 @@ $('#thankYouBtn').onclick = async () => {
 };
 $('#cycleType').onchange = e => { state.cycleType = e.target.value; state.cycleStart = cycleStartFor(new Date(), state.cycleType, state.resetDay, state.semesterStart); save(); render(); };
 $('#resetDay').onchange = e => { state.resetDay = Math.min(28, Math.max(1, +e.target.value || 1)); save(); render(); };
-$('#semesterStart').onchange = e => { state.semesterStart = e.target.value; if (state.cycleType === 'semester') state.cycleStart = e.target.value; save(); render(); };
 $('#rolloverNow').onclick = () => {
   if (!confirm('Start a new cycle now? Leftovers sweep/roll per each bucket\'s setting.')) return;
   const r = L.rolloverCycle(state.buckets);
@@ -822,117 +835,98 @@ $('#importFile').onchange = e => {
 };
 $('#resetBtn').onclick = () => { if (confirm('Erase everything and start over?')) { localStorage.removeItem(KEY); location.reload(); } };
 
-/* ---------- Onboarding ---------- */
-let obPreset = 'offcampus', obIncome = 'shift', obMode = 'percentage', obBalanceChoice = 'split';
-function obBalanceCents() {
-  const v = $('#obBalance').value;
-  return v === '' || v == null ? null : Math.round((parseFloat(v) || 0) * 100);
+/* ---------- Onboarding: 2 taps (3 with location), then usable ----------
+   Screen 1: Where are you? Optional 📍 location guess, then one tap:
+   Dorm / Apartment / At home. Screen 2: balance choice, one tap, done.
+   Family help, income, percentages: optional later in ⚙️ Make it yours. */
+let obLiving = 'offcampus', obGuess = null;
+function obShowStep(n) {
+  $('#obStep1').hidden = n !== 1;
+  $('#obStep2').hidden = n !== 2;
+  if (n === 2) setTimeout(() => $('#obBalance').focus(), 60);
 }
-function buildOnboardingBuckets() {
-  const buckets = presetBuckets(obPreset, { income: +$('#obIncomeAmt').value || 0, rent: +$('#obRent').value || 0 });
-  return applyOnboardingHelp(buckets);
+function obGuessText(g) {
+  const d = g.defaults;
+  const where = g.city ? `${g.city}${g.state ? ', ' + g.state : ''}${g.school ? ' (' + g.school + ')' : ''}` : 'your area';
+  return `📍 Near ${where} — starting guesses: rent $${d.rent}, groceries $${d.groceries}, eating out $${d.eatingOut}, gas $${d.gas}. All editable later. Now pick how you live:`;
 }
-function renderOnboard() {
-  presetCards($('#obPresets'), k => { obPreset = k; renderOnboard(); }, obPreset);
-  $('#obIncome').innerHTML = INCOME_TYPES.filter(([v]) => v !== 'refund' && v !== 'family').map(([v, l]) =>
-    `<button class="chip ${v === obIncome ? 'sel' : ''}" data-v="${v}">${l}</button>`).join('');
-  document.querySelectorAll('#obIncome .chip').forEach(c => c.onclick = () => { obIncome = c.dataset.v; renderOnboard(); });
-  $('#obRentWrap').style.display = PRESETS[obPreset].buckets.some(b => b[0] === 'Rent') ? '' : 'none';
-  const bal = obBalanceCents();
-  const balText = bal == null ? 'your balance' : money(bal);
-  const choices = [
-    ['split', '🪣 Split my current balance into buckets now',
-      `Jars start with money in them — ${balText} split by your percentages, rent first. Adjust the amount or split style and watch it change.`],
-    ['buffer', "🛟 Don't count it now — use it as a buffer",
-      `Buckets start at $0. We remember ${balText} as your safety cushion, not allocated to any bucket. You can apply it to buckets later, or leave it alone.`],
-    ['skip', '⏭️ Skip — start from zero, no buffer',
-      'Ignore the balance. Jars start empty and fill from your next pay.'],
-  ];
-  $('#obBalanceChoices').innerHTML = choices.map(([v, label, desc]) =>
-    `<button class="preset ${v === obBalanceChoice ? 'sel' : ''}" role="radio" aria-checked="${v === obBalanceChoice}" data-v="${v}"><b>${label}</b><p>${desc}</p></button>`).join('');
-  document.querySelectorAll('#obBalanceChoices .preset').forEach(el => el.onclick = () => { obBalanceChoice = el.dataset.v; renderOnboard(); });
-  $('#obMode').innerHTML = obBalanceChoice === 'skip' ? '' :
-    [['percentage', '⚖️ Percentage split'], ['priority', '🪜 Priority waterfall']]
-      .map(([v, l]) => `<button class="chip ${obMode === v ? 'sel' : ''}" role="radio" aria-checked="${obMode === v}" data-v="${v}">${l}</button>`).join('');
-  document.querySelectorAll('#obMode .chip').forEach(c => c.onclick = () => { obMode = c.dataset.v; renderOnboard(); });
-  renderObBalancePreview();
-}
-function renderObBalancePreview() {
-  const bal = obBalanceCents();
-  const box = $('#obBalancePreview');
-  if (obBalanceChoice === 'skip') {
-    box.innerHTML = '<div class="ok">⏭️ Starting from zero — jars fill from your next pay.</div>';
+async function obUseLocation() {
+  const status = $('#obLocationStatus'), btn = $('#obLocation');
+  if (!navigator.geolocation) {
+    status.textContent = 'Location is not available here — no problem, just pick how you live below.';
     return;
   }
-  if (bal == null) {
-    box.innerHTML = `<p class="hint">Type your current balance above, or pick “Skip” to start from zero.</p>`;
-    return;
-  }
-  if (obBalanceChoice === 'buffer') {
-    box.innerHTML = `<div class="ok">🛟 Buffer cushion: <b>${money(bal)}</b> remembered, not in buckets. Buckets start at $0 and fill from new pay. Apply the buffer anytime from the home screen.</div>`;
-    return;
-  }
-  const split = L.startingSplit(buildOnboardingBuckets(), bal, obMode);
-  const rows = split.buckets.filter(b => b.filledCents !== 0)
-    .sort((a, b) => b.filledCents - a.filledCents)
-    .map(b => `<div class="prow"><span>${b.emoji}</span><span style="min-width:96px"><b>${escapeHtml(b.name)}</b></span>
-      <span class="bar"><i style="width:${bal > 0 ? Math.max(0, b.filledCents) / bal * 100 : 0}%;background:${b.color}"></i></span>
-      <span class="pamt">${money(b.filledCents)}</span></div>`).join('');
-  box.innerHTML = (bal < 0
-    ? `<div class="warn">⚠️ Account is ${money(bal)} — that lands in your open bucket in red, and next pay refills it first.</div>`
-    : `<p class="hint">Starting split of ${money(bal)} — change the amount, preset, help, or split style to adjust:</p>`) + rows;
-}
-['obBalance', 'obIncomeAmt', 'obRent'].forEach(id =>
-  document.getElementById(id).addEventListener('input', renderOnboard));
-document.querySelectorAll('[data-help], [data-help-amt]').forEach(el =>
-  el.addEventListener('input', renderOnboard));
-function applyOnboardingHelp(buckets) {
-  const matchers = {
-    rent: { re: /rent|dues/i, make: () => ['Rent', '🏠', '#7c4dff', 650, 45, 1, true] },
-    phone: { re: /phone/i, make: () => ['Phone', '📱', '#6c5ce7', 55, 4, 20, true] },
-    insurance: { re: /insurance/i, make: () => ['Insurance', '🛡️', '#0984e3', 120, 7, null, true] },
-    car: { re: /gas|transport|car/i, make: () => ['Car / Gas', '🚗', '#f39c12', 140, 9, null, false] },
-  };
-  document.querySelectorAll('[data-help]').forEach(box => {
-    if (!box.checked) return;
-    const key = box.dataset.help;
-    const amt = +document.querySelector(`[data-help-amt="${key}"]`).value || 0;
-    let b = buckets.find(x => matchers[key].re.test(x.name));
-    if (!b) {
-      const m = matchers[key].make();
-      b = { id: uid(), name: m[0], emoji: m[1], color: m[2], targetCents: (amt || m[3]) * 100,
-        weight: m[4], dueDay: m[5], rollover: m[6], filledCents: 0, active: true, sortOrder: buckets.length };
-      buckets.push(b);
-    }
-    // Blank $ or $ >= target = family covers it all; otherwise they cover part.
-    b.cover = (!amt || (b.targetCents && amt * 100 >= b.targetCents))
-      ? { type: 'family_all', helperName: 'Family', coverCents: null, coverPct: null, loanCents: null, trackBorrowed: false }
-      : { type: 'family_part', helperName: 'Family', coverCents: amt * 100, coverPct: null, loanCents: null, trackBorrowed: false };
+  btn.disabled = true;
+  status.textContent = '📍 Guessing your town… (you can just pick below instead)';
+  const pos = await new Promise(resolve => {
+    let done = false;
+    const finish = v => { if (!done) { done = true; resolve(v); } };
+    setTimeout(() => finish(null), 8000); // never block onboarding
+    navigator.geolocation.getCurrentPosition(
+      p => finish(p), () => finish(null),
+      { timeout: 7000, maximumAge: 600000 });
   });
-  return buckets;
+  btn.disabled = false;
+  if (!pos) {
+    status.textContent = 'No location — no problem. Pick how you live and we\'ll use plain defaults.';
+    return;
+  }
+  const { latitude, longitude } = pos.coords;
+  // Nearest college town first (works offline, no key, coords never stored).
+  let guess = L.guessFromCoords(latitude, longitude);
+  // Best-effort reverse geocode for a real city name; failure is fine.
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 4000);
+    const res = await fetch(
+      `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`,
+      { signal: ctrl.signal });
+    clearTimeout(timer);
+    if (res.ok) {
+      const parsed = L.parseReverseGeocode(await res.json());
+      if (parsed && parsed.city) {
+        // Keep the college-town tier when it's a known town; city name wins for display.
+        guess = { ...parsed, tier: guess && guess.city ? guess.tier : parsed.tier,
+          school: guess ? guess.school : null, defaults: L.locationDefaults(guess && guess.city ? guess.tier : parsed.tier) };
+      }
+    }
+  } catch (e) { /* offline / blocked: nearest-town guess already in hand */ }
+  obGuess = guess;
+  status.textContent = obGuessText(guess);
 }
-$('#obDone').onclick = () => {
-  state = freshState(obPreset, { income: +$('#obIncomeAmt').value || 0, rent: +$('#obRent').value || 0, incomeType: obIncome });
-  state.buckets = applyOnboardingHelp(state.buckets);
-  state.mode = obMode;
-  const bal = obBalanceCents();
-  let msg = 'Buckets ready! Tap "I got paid" after your next shift 💸';
-  if (bal != null && obBalanceChoice === 'split' && bal !== 0) {
-    const split = L.startingSplit(state.buckets, bal, obMode);
+function finishOnboarding(balanceChoice) {
+  const balRaw = $('#obBalance').value;
+  const bal = balRaw === '' ? null : Math.round((parseFloat(balRaw) || 0) * 100);
+  state = freshState(obLiving, {
+    defaults: obGuess ? obGuess.defaults : null,
+    locationGuess: obGuess ? { city: obGuess.city, state: obGuess.state, tier: obGuess.tier, school: obGuess.school || null } : null,
+  });
+  let msg = 'Jars ready! Tap "I got paid" after your next shift 💸';
+  if (bal != null && bal !== 0 && balanceChoice === 'split') {
+    const split = L.startingSplit(state.buckets, bal, state.mode);
     state.buckets = split.buckets;
     if (split.allocations.some(a => a.bucketId === '__extra')) {
       const self = { id: uid(), name: 'Extra / Self', emoji: '🎉', color: '#fd79a8', targetCents: null, weight: 10, dueDay: null, rollover: true, filledCents: bal, active: true, sortOrder: state.buckets.length, cover: { type: 'me' } };
       state.buckets.push(self);
     }
     state.startingBalanceCents = bal;
-    msg = `🪣 ${money(bal)} split into your buckets — jars start realistic!`;
-  } else if (bal != null && obBalanceChoice === 'buffer' && bal !== 0) {
+    msg = `🪣 ${money(bal)} split into jars — glance and go!`;
+  } else if (bal != null && bal !== 0 && balanceChoice === 'buffer') {
     state.bufferCents = bal;
-    msg = `🛟 ${money(bal)} saved as your buffer cushion — buckets start at $0.`;
+    msg = `🛟 ${money(bal)} kept as your buffer — jars start at $0.`;
   }
   save(); closeSheets(); render(); confetti();
   toast(msg);
-};
+}
+function renderOnboard() { obShowStep(1); }
+$('#obLocation').onclick = obUseLocation;
+document.querySelectorAll('[data-living]').forEach(b => b.onclick = () => {
+  obLiving = b.dataset.living;
+  document.querySelectorAll('[data-living]').forEach(x => x.classList.toggle('sel', x === b));
+  obShowStep(2);
+});
+document.querySelectorAll('[data-balance]').forEach(b => b.onclick = () => finishOnboarding(b.dataset.balance));
+$('#obBack').onclick = () => obShowStep(1);
 
 /* ---------- Install / PWA ---------- */
 let deferredPrompt = null;
@@ -944,5 +938,5 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http'))
   navigator.serviceWorker.register('sw.js').catch(() => {});
 
 /* ---------- Boot ---------- */
-if (!state) { renderOnboard(); openSheet('#onboardSheet'); state = freshState('offcampus', {}); render(); }
+if (!state) { renderOnboard(); openSheet('#onboardSheet'); state = freshState('offcampus', {}); render(); $('#paceBanner').hidden = true; $('#helpBanner').hidden = true; }
 else { maybeRollover(); render(); }

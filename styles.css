@@ -127,3 +127,32 @@ main{max-width:640px;margin:0 auto}
 #receiptImg{max-width:100%;max-height:260px;border-radius:14px;border:2px solid #e7e0ff;display:block;margin:8px 0}
 #receiptImg[hidden]{display:none}
 #receiptBox .form{margin-bottom:4px}
+
+/* Glanceable home: not a ledger, a bucket-glancing app */
+.glance{border-radius:16px;padding:16px;margin-bottom:14px;background:#f3efff;border:2px solid #e7e0ff;text-align:center}
+.glance.okay{background:#d9f7ec;border-color:#8fe3c8}
+.glance.careful{background:#ffe3e3;border-color:#ffc9c9}
+.glance.getting-there{background:#fff3cd;border-color:#ffe08a}
+.glance-head{font-size:24px;font-weight:900;letter-spacing:-.3px}
+.glance-sub{color:var(--muted);font-size:15px;margin-top:4px;font-weight:600}
+.bucket{min-height:196px;padding:16px}
+.bucket .emoji{font-size:38px}
+.bucket .name{font-size:19px}
+.bucket .amt{font-size:16px;font-weight:700;color:var(--ink)}
+.jar{height:88px;border-radius:14px}
+.jar .pct{font-size:22px;font-weight:900}
+details.recent,details.optional{margin-top:18px}
+details.recent>summary,details.optional>summary{font-weight:800;font-size:16px;cursor:pointer;padding:12px 4px;min-height:48px}
+details.optional{margin-top:8px}
+.cta.location{background:#fff;color:var(--accent);border:3px solid #d9ceff;margin:10px 0}
+.ob-q{font-size:22px;font-weight:900;margin:10px 0}
+.ob-choices{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:14px 0}
+.ob-choices.stack{grid-template-columns:1fr}
+.ob-choice{min-height:104px;border:3px solid #e7e0ff;background:#fbfaff;border-radius:18px;cursor:pointer;font:inherit;color:inherit;display:grid;gap:3px;align-content:center;justify-items:center;padding:14px 8px;font-size:30px}
+.ob-choice b{font-size:17px}
+.ob-choice span{font-size:13px;color:var(--muted);font-weight:600}
+.ob-choice.sel{border-color:var(--accent);background:#f3efff}
+.ob-choice.wide{min-height:72px;grid-template-columns:auto 1fr;justify-items:start;text-align:left;font-size:28px;align-items:center}
+.ob-choice.wide b{grid-column:2}
+.ob-choice.wide span{grid-column:2}
+@media(max-width:380px){.ob-choices{grid-template-columns:1fr}.ob-choice{min-height:72px}}

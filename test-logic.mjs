@@ -277,5 +277,71 @@ parsed = L.parseReceiptText('blurry smudge ~~~');
 eq('garbage receipt no amount', parsed.amountCents, null);
 eq('empty receipt no amount', L.parseReceiptText('').amountCents, null);
 
+
+// 34. Location guess: Lubbock / Texas Tech coords -> low tier defaults.
+let guess = L.guessFromCoords(33.58, -101.85);
+eq('lubbock guessed', [guess.city, guess.state, guess.school], ['Lubbock', 'TX', 'Texas Tech']);
+eq('lubbock low tier rent guess', guess.defaults.rent, 550);
+eq('lubbock confidence high', guess.confidence, 'high');
+guess = L.guessFromCoords(30.27, -97.74);
+eq('austin high tier', [guess.city, guess.tier, guess.defaults.rent], ['Austin', 'high', 1050]);
+guess = L.guessFromCoords(40.71, -74.01);
+eq('nyc veryhigh tier', guess.tier, 'veryhigh');
+// Middle of nowhere: no place claimed, medium defaults, never blocks.
+guess = L.guessFromCoords(0, 0);
+eq('far away no city claim', [guess.city, guess.tier, guess.confidence], [null, 'medium', 'low']);
+eq('bad coords null', L.guessFromCoords(NaN, null), null);
+eq('tier defaults fallback medium', L.locationDefaults('bogus').rent, 750);
+
+// 35. Reverse-geocode parsing (BigDataCloud + Nominatim shapes).
+guess = L.parseReverseGeocode({ city: 'Lubbock', locality: 'Lubbock', principalSubdivisionCode: 'US-TX' });
+eq('reverse geocode lubbock', [guess.city, guess.state, guess.tier], ['Lubbock', 'TX', 'low']);
+guess = L.parseReverseGeocode({ address: { town: 'College Station', state: 'Texas', state_code: 'TX' } });
+eq('reverse geocode college station', [guess.city, guess.tier, guess.defaults.rent], ['College Station', 'medium', 750]);
+guess = L.parseReverseGeocode({ city: 'Somewhereville', principalSubdivisionCode: 'US-CA' });
+eq('unknown city uses state tier', [guess.city, guess.tier], ['Somewhereville', 'high']);
+eq('empty geocode null', L.parseReverseGeocode({}), null);
+eq('null geocode null', L.parseReverseGeocode(null), null);
+
+// 36. Outgoing: one tap, no bucket choice — Fun/Self pays.
+buckets = [B('rent', 65000, 45, 40000, { sortOrder: 0 }), B('food', 20000, 20, 9000, { sortOrder: 1 }),
+           B('fun', null, 10, 3000, { sortOrder: 2 })];
+buckets[2].name = 'Fun / Self';
+eq('outgoing picks fun/self', L.outgoingBucket(buckets).id, 'fun');
+let out = L.spendOutgoing(buckets, 1250);
+eq('outgoing deducts fun', [out.bucketId, out.afterCents, out.outgoing], ['fun', 1750, true]);
+eq('outgoing undo restores', L.undoSpend(out.buckets, out)[2].filledCents, 3000);
+out = L.spendOutgoing(buckets, 5000);
+eq('outgoing overspend red', [out.afterCents, out.overByCents], [-2000, 2000]);
+// No open bucket: fullest everyday bucket; covered buckets never.
+buckets = [B('rent', 65000, 45, 40000, { sortOrder: 0, cover: { type: 'family_all' } }),
+           B('food', 20000, 20, 9000, { sortOrder: 1 }), B('gas', 14000, 9, 2000, { sortOrder: 2 })];
+eq('outgoing skips covered, picks fullest', L.outgoingBucket(buckets).id, 'food');
+eq('outgoing none when all covered',
+  L.spendOutgoing([B('rent', 65000, 45, 0, { cover: { type: 'loan' } })], 100), null);
+eq('outgoing invalid amount', L.spendOutgoing(buckets, 0), null);
+
+// 37. Glance: "am I okay?" in one headline.
+buckets = [B('rent', 65000, 45, 65000, { sortOrder: 0 }), B('fun', null, 10, 2000, { sortOrder: 1 })];
+buckets[0].name = 'Rent';
+let g = L.glanceStatus(buckets);
+eq('glance rent covered okay', [g.status, g.rentDone, g.pct, g.toGoCents], ['okay', true, 100, 0]);
+buckets = [B('rent', 65000, 45, 10000, { sortOrder: 0 }), B('food', 20000, 20, -1500, { sortOrder: 1 })];
+buckets[0].name = 'Rent';
+g = L.glanceStatus(buckets);
+eq('glance over is careful', [g.status, g.overCount], ['careful', 1]);
+buckets = [B('rent', 65000, 45, 0), B('fun', null, 10, 0)];
+buckets[0].name = 'Rent';
+eq('glance empty', L.glanceStatus(buckets).status, 'empty');
+buckets = [B('rent', 65000, 45, 50000), B('food', 20000, 20, 15000)];
+buckets[0].name = 'Rent';
+g = L.glanceStatus(buckets);
+eq('glance mostly full okay', [g.status, g.pct], ['okay', 76]);
+// Family-covered rent does not count against the student.
+buckets = [B('rent', 65000, 45, 25000, { cover: { type: 'family_part', helperName: 'Mom', coverCents: 40000 } })];
+buckets[0].name = 'Rent';
+g = L.glanceStatus(buckets);
+eq('glance covered rent student part done', [g.status, g.pct, g.toGoCents], ['okay', 100, 0]);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

@@ -1,9 +1,11 @@
 # BucketEasy 🪣
 
-A super-easy budget app for college students, built for Abbie. **Not a ledger.**
-You tell it what you made — shift, paycheck, tips, gig, allowance, aid refund —
-and it splits the money into visual buckets. Rent fills heavy until it's
+A super-easy budget app for college students, built for Abbie.
+**It's not a ledger, it's a bucket-glancing app.** Glance at the big jars,
+see % full and $ to go, get one answer to "am I okay?" — done. Tell it what
+you made and it splits the money into jars. Rent fills heavy until it's
 covered, then rent drops out and food/gas/self automatically get bigger shares.
+No dates to fill out, no register, no category homework.
 
 No account. No bank link. No tracking. Data lives in `localStorage` on her phone.
 
@@ -23,6 +25,41 @@ The app is plain static files (`index.html`, `styles.css`, `app.js`, `logic.js`,
 Once installed it works fully offline. **Backup:** ⚙️ Plan → Export backup
 (JSON) before switching phones; Import restores it. Clearing browser data
 erases the buckets, so the export matters.
+
+## Onboarding: two taps (three with location)
+
+Too much to fill out kills college apps, so setup is:
+
+1. **Where are you?** Optional **📍 Use my location** — one permission tap
+   guesses the college town (nearest of ~90 known college towns, Texas
+   included: Lubbock/Texas Tech, College Station, Austin, San Marcos…)
+   and a cost tier (low / medium / high / very high), so rent, groceries,
+   eating out, and gas start at local-ish guesses (Lubbock: rent $550;
+   Austin: $1,050; NYC: $1,350). A free no-key reverse geocode
+   (BigDataCloud client API) names the actual city when online; offline or
+   denied, the nearest-town guess or plain mid-cost defaults apply.
+   **It never blocks:** skip it and just pick. Coordinates are used in the
+   moment only — the app stores just the city/state/tier guess, never the
+   exact location, and shows it in ⚙️ Make it yours.
+   Then one tap: **🛏️ Dorm / 🏠 Apartment / 🏡 At home**.
+2. **Money in your account?** Optional amount, then one tap:
+   **🪣 Split it into jars / 🛟 Keep it as a buffer / ⏭️ Start from zero.**
+
+Done — usable. Family help, income type, percentages, cycle settings all
+moved to **⚙️ Make it yours** (Plan) as optional later edits; nothing was
+removed, it's just not homework up front. Greek-life and 4-bucket presets
+also live there.
+
+## The glance (home screen)
+
+One headline answers **"am I okay?"** — ✅ You're okay (rent covered, or
+jars ≥70% full), 🪣 Getting there, 🌱 Just getting started, or
+⚠️ Careful — one jar is over. Under it: **$ in jars · % full · $ to go**,
+then big jars with % full and "$X to go · $Y in" on each. Family/loan-covered
+money never counts against the student. Recent pay/outgoing lists are
+collapsed behind an optional "Recent" toggle (undo only) with **no dates
+shown** — it's not a ledger. The rent pace banner only appears when rent
+is actually at risk; good news lives in the glance headline.
 
 ## How the split works (the waterfall)
 
@@ -49,12 +86,14 @@ default because food/gas still need money while rent is filling.
 
 ## 🧾 I spent money
 
-A big **🧾 I spent money** button sits right below **💸 I got paid**:
-amount → pick a bucket (visual chips showing what's left; last-used or a
-suggested everyday bucket is pre-picked) → optional note → confirm. The jar
-drains with an animation and shows what's left plus pace ("$61 left in
-Groceries · $139 to go this cycle"). Fully covered buckets (family/loans
-pay it all) aren't offered.
+A big **🧾 I spent money** button sits right below **💸 I got paid**, and
+the default flow is two taps: **amount → 🧾 Outgoing**. No bucket choice
+required — it comes out of the open-ended Fun/Self jar (or the fullest
+everyday jar if there is none; fully family/loan-covered jars never).
+Want it out of a specific jar? "Pick a jar instead (optional)" expands
+the visual chips (last-used/suggested pre-picked) plus an optional note.
+The jar drains with an animation and shows what's left. **No dates**
+anywhere in the flow.
 
 **Overspend is simple, not punished:** spend more than a bucket has and it
 goes negative in red — "⚠️ Over by $15 — next pay fills this first." The
@@ -75,7 +114,8 @@ runs locally in the browser). The photo is **never uploaded**, is shown
 only in the sheet so she can check against it, and is discarded when the
 sheet closes — it is not stored.
 
-The parser pulls merchant, date, subtotal, tax, tip, and total, including
+The parser pulls merchant, subtotal, tax, tip, and total internally
+(date too, but it's never shown or asked for — Brandon: no dates), including
 best-effort handwritten **Tip/Gratuity + Total** lines: tip written with a
 new total is matched, tip written alone is added on top of the printed
 total, and a second larger total is treated as a handwritten total with
@@ -83,29 +123,25 @@ the difference as tip. Printed *suggested*-tip guides (15%/18%/20%) are
 ignored. It suggests a bucket (restaurant → Eating Out, grocery store →
 Groceries, gas station → Gas / Transport).
 
-**Nothing auto-saves.** An editable confirm screen shows merchant, date,
-subtotal, tax, and tip; editing tip/subtotal/tax recomputes the amount,
-and the amount itself is directly editable. Only tapping "Take it out"
-records the spend (merchant/date/tip kept with that one spend record).
+**Nothing auto-saves.** The confirm is just the amount (editable) plus
+optional tip (handwritten tips are the easy misread) and where; editing
+the tip recomputes the amount. Only tapping **Outgoing** (or "Take it out
+of this jar") records the spend. No date field, no subtotal/tax form.
 If OCR fails or she's offline the first time, it falls back to manual
 entry with the bucket pre-picked — amount typing always works.
 
 ## 💰 Starting balance: split it, buffer it, or skip it
 
-Onboarding asks **"How much is in your account right now?"** with three
-plain choices:
+Onboarding screen 2 asks **"Money in your account?"** (optional amount)
+with three one-tap choices:
 
-1. **🪣 Split my current balance into buckets now** — the starting amount
-   is split with the same waterfall/percentages (preview shown, adjustable
-   via amount, preset, family-help, and percentage-vs-priority style), so
-   jars start realistic instead of at zero. Covered buckets get $0.
-2. **🛟 Don't count it now — use it as a buffer** — buckets start at $0;
-   the amount is remembered as a **safety cushion**, shown on the home
-   screen ("🛟 Buffer cushion: $640 — in your account, not in buckets"),
-   not allocated. **Apply buffer to buckets** splits it in later with the
-   normal percentages (red buckets refill first); **Remove buffer** just
-   stops remembering it.
-3. **⏭️ Skip — start from zero, no buffer.**
+1. **🪣 Split it into jars** — split with the same waterfall/percentages,
+   so jars start realistic instead of at zero.
+2. **🛟 Keep it as a buffer** — jars start at $0; the amount is remembered
+   as a **safety cushion** on the home screen, not allocated.
+   **Apply buffer to buckets** splits it in later (red jars refill first);
+   **Remove buffer** just stops remembering it.
+3. **⏭️ Start from zero** — ignore it.
 
 ## 🏦 Sync to my account balance
 
@@ -126,9 +162,10 @@ the number she types.
 
 ## College presets & recommended percentages
 
-Onboarding asks living situation + how she gets paid + rough monthly income
-+ rent share, then scales targets toward her income (clamped 0.6×–1.3× so
-numbers stay realistic). Everything is editable after.
+Onboarding is just living situation (Dorm / Apartment / At home) plus the
+optional location tier guess for rent/food/gas targets. The presets below
+are the starting point; Greek-life and 4-bucket presets, percentages,
+targets, and family help are all editable later in ⚙️ Make it yours.
 
 ### 🏠 Off-campus apartment (rent + roommates) — default
 | Bucket | Target | Weight | Why |
@@ -171,13 +208,14 @@ Giving 💛, Textbooks 📖, Car/Repairs 🚗, Emergency 🛟, Coffee ☕.
 
 ## College-specific features
 
-- **Income types:** Shift / Paycheck / Tips / Gig / Allowance / Family help /
-  Aid refund / Other.
+- **Income types (optional):** amount + Split is the whole flow; "What kind?"
+  expands Pay / Shift / Paycheck / Tips / Gig / Allowance / Family help /
+  Aid refund / Other only if she cares.
 - **Financial-aid refund spread:** choosing "Aid refund" asks how many months
   to spread it over (default 4). Targets scale ×months for that split, so a
   $2,500 refund reserves future rent instead of dumping $1,070 into Fun
   (verified in tests). Buckets show "Reserved ahead ✓" above 100%.
-- **Semester mode:** 16-week cycle from a start date instead of monthly,
+- **Semester mode:** 16-week cycle instead of monthly,
   for students who think in semesters. Monthly mode has a custom reset day
   (e.g. rent due date).
 - **Rollover per bucket:** School/Savings/Rent leftovers carry forward
@@ -219,9 +257,9 @@ How it behaves:
   student's part. If help stops or changes, edit the bucket and the target,
   waterfall, and rent pace warning recalculate instantly — money already
   filled still counts.
-- **Onboarding** asks "Does family help with anything?" with quick toggles
-  for rent / phone / insurance / car and $/mo amounts (blank = covers it
-  all). Missing buckets (Insurance, Car) are created automatically.
+- **Not in onboarding anymore** (too much to fill out): set help up later
+  by tapping a jar → "Who covers this?", or via ⚙️ Make it yours →
+  💛 Help from family. Same logic, zero upfront homework.
 - **💛 Family help income:** when family sends money, choose "Family help"
   in *I got paid* and send it straight to a named bucket (fills the
   student's part first, overflow splits normally) or split it like pay.
@@ -243,7 +281,7 @@ Eating Out ~15%… — same weights, bigger shares, zero settings changed.
 
 ## Tests
 
-`node test-logic.mjs` — 94 cases, all passing: weight normalization
+`node test-logic.mjs` — 119 cases, all passing: weight normalization
 (60/20/20/10), rent filling mid-split with overflow re-split, post-rent
 re-normalization (40/40/20), cent rounding sums, overflow-to-Extra,
 priority waterfall order, undo restoration, rollover carry + sweep,
@@ -260,12 +298,22 @@ apply, reconcile (adjust-open up/down, re-split clearing red, buffer
 respected), and receipt parsing (printed total, handwritten tip + total,
 tip-only added on top, suggested-tip guides ignored, second-total tip
 inference, grocery/gas/restaurant bucket suggestions, OCR-garbage
-fallback to manual).
+fallback to manual), location guessing (Lubbock/Texas Tech low tier,
+Austin high, NYC very high, far-away no city claim, reverse-geocode
+parsing incl. unknown-city state tier), one-tap Outgoing (Fun/Self pays,
+covered jars skipped, overspend red, undo), and the glance headline
+(rent covered = okay, over jar = careful, family-covered rent counts
+only the student's part).
 `logic.js` is shared verbatim between the app and the tests.
 
 ## Privacy & limits (honest)
 
 - Amounts only, on-device. Nothing leaves the phone; there is no server.
+  The one exception she opts into: 📍 Use my location sends coordinates
+  once to a free reverse-geocode lookup to name her city (nearest-town
+  guessing itself is on-device and works offline). Only the city/tier
+  guess is stored — never exact coordinates — and skipping location
+  changes nothing else.
 - It does not move real money or know her bank balance — it's an allocation
   habit/visual, like cash-stuffing envelopes. She still pays rent from her bank.
 - One device in v1 (export/import to move). Parent read-only view, sync, and

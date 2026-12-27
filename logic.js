@@ -460,11 +460,181 @@
     return null;
   }
 
+
+  /**
+   * Location guess (optional, never blocks onboarding). College towns
+   * with a rough cost tier; defaults are starting guesses only and
+   * everything stays editable in Plan. Coordinates are used in the
+   * moment to find the nearest town — the app stores only the city /
+   * tier guess, never the coordinates.
+   */
+  const TIER_DEFAULTS = {
+    low:      { label: 'lower-cost town', rent: 550, groceries: 200, eatingOut: 100, gas: 140, utilities: 80,  phone: 55, school: 80, savings: 75 },
+    medium:   { label: 'mid-cost town',   rent: 750, groceries: 240, eatingOut: 130, gas: 150, utilities: 95,  phone: 55, school: 80, savings: 75 },
+    high:     { label: 'higher-cost city', rent: 1050, groceries: 300, eatingOut: 170, gas: 160, utilities: 110, phone: 60, school: 90, savings: 75 },
+    veryhigh: { label: 'very high-cost city', rent: 1350, groceries: 340, eatingOut: 200, gas: 120, utilities: 120, phone: 60, school: 90, savings: 75 },
+  };
+  // [city, state, lat, lon, tier, school hint]
+  const COLLEGE_TOWNS = [
+    ['Lubbock','TX',33.58,-101.85,'low','Texas Tech'],['College Station','TX',30.63,-96.33,'medium','Texas A&M'],
+    ['Austin','TX',30.27,-97.74,'high','UT Austin'],['Houston','TX',29.76,-95.37,'medium','Houston'],
+    ['Dallas','TX',32.78,-96.80,'high','Dallas'],['Fort Worth','TX',32.76,-97.33,'medium','TCU'],
+    ['San Marcos','TX',29.76,-97.99,'medium','Texas State'],['Denton','TX',33.21,-97.13,'medium','UNT'],
+    ['Waco','TX',31.55,-97.15,'medium','Baylor'],['El Paso','TX',31.76,-106.49,'low','UTEP'],
+    ['San Antonio','TX',29.42,-98.49,'medium','UTSA'],['Corpus Christi','TX',27.80,-97.40,'low','Texas A&M–Corpus'],
+    ['Tyler','TX',32.35,-95.30,'low','UT Tyler'],['Nacogdoches','TX',31.60,-94.65,'low','SFA'],
+    ['Huntsville','TX',30.72,-95.55,'low','Sam Houston'],['Canyon','TX',34.98,-101.92,'low','West Texas A&M'],
+    ['Abilene','TX',32.45,-99.73,'low','Abilene'],['San Angelo','TX',31.46,-100.44,'low','Angelo State'],
+    ['Laredo','TX',27.51,-99.51,'low','Texas A&M Intl'],['Edinburg','TX',26.30,-98.16,'low','UTRGV'],
+    ['Beaumont','TX',30.08,-94.13,'low','Lamar'],['Stephenville','TX',32.22,-98.20,'low','Tarleton'],
+    ['Kingsville','TX',27.52,-97.86,'low','Texas A&M–Kingsville'],['Commerce','TX',33.25,-95.90,'low','East Texas A&M'],
+    ['Norman','OK',35.22,-97.44,'medium','OU'],['Stillwater','OK',36.12,-97.06,'low','Oklahoma State'],
+    ['Fayetteville','AR',36.06,-94.16,'medium','Arkansas'],['Baton Rouge','LA',30.45,-91.15,'medium','LSU'],
+    ['Oxford','MS',34.37,-89.52,'low','Ole Miss'],['Starkville','MS',33.45,-88.82,'low','Mississippi State'],
+    ['Tuscaloosa','AL',33.21,-87.53,'low','Alabama'],['Auburn','AL',32.61,-85.48,'medium','Auburn'],
+    ['Athens','GA',33.96,-83.36,'medium','UGA'],['Gainesville','FL',29.65,-82.32,'medium','Florida'],
+    ['Tallahassee','FL',30.44,-84.28,'medium','Florida State'],['Columbia','SC',34.00,-81.03,'medium','South Carolina'],
+    ['Clemson','SC',34.68,-82.84,'medium','Clemson'],['Knoxville','TN',35.96,-83.92,'medium','Tennessee'],
+    ['Lexington','KY',38.04,-84.50,'medium','Kentucky'],['Columbus','OH',39.96,-83.00,'medium','Ohio State'],
+    ['Ann Arbor','MI',42.28,-83.74,'high','Michigan'],['East Lansing','MI',42.74,-84.55,'medium','Michigan State'],
+    ['Madison','WI',43.07,-89.40,'medium','Wisconsin'],['Iowa City','IA',41.66,-91.53,'medium','Iowa'],
+    ['Lincoln','NE',40.81,-96.70,'medium','Nebraska'],['Lawrence','KS',38.97,-95.24,'medium','Kansas'],
+    ['Manhattan','KS',39.18,-96.57,'low','Kansas State'],['Boulder','CO',40.01,-105.27,'high','CU Boulder'],
+    ['Fort Collins','CO',40.59,-105.08,'medium','Colorado State'],['Tempe','AZ',33.42,-111.94,'high','Arizona State'],
+    ['Tucson','AZ',32.22,-110.97,'medium','Arizona'],['Salt Lake City','UT',40.76,-111.89,'medium','Utah'],
+    ['Boise','ID',43.62,-116.21,'medium','Boise State'],['Eugene','OR',44.05,-123.09,'medium','Oregon'],
+    ['Corvallis','OR',44.56,-123.26,'medium','Oregon State'],['Seattle','WA',47.61,-122.33,'high','Washington'],
+    ['Portland','OR',45.52,-122.68,'high','Portland State'],['Berkeley','CA',37.87,-122.27,'veryhigh','UC Berkeley'],
+    ['Los Angeles','CA',34.05,-118.24,'veryhigh','UCLA / USC'],['San Diego','CA',32.72,-117.16,'veryhigh','San Diego'],
+    ['Davis','CA',38.54,-121.74,'high','UC Davis'],['Santa Barbara','CA',34.42,-119.70,'veryhigh','UCSB'],
+    ['Chicago','IL',41.88,-87.63,'high','Chicago'],['Boston','MA',42.36,-71.06,'veryhigh','Boston'],
+    ['New York','NY',40.71,-74.01,'veryhigh','NYC'],['Philadelphia','PA',39.95,-75.17,'high','Philadelphia'],
+    ['Pittsburgh','PA',40.44,-79.99,'medium','Pitt'],['State College','PA',40.79,-77.86,'medium','Penn State'],
+    ['Charlottesville','VA',38.03,-78.48,'high','UVA'],['Blacksburg','VA',37.23,-80.41,'medium','Virginia Tech'],
+    ['Chapel Hill','NC',35.91,-79.05,'medium','UNC'],['Durham','NC',36.00,-78.90,'medium','Duke'],
+    ['Raleigh','NC',35.78,-78.64,'medium','NC State'],['Bloomington','IN',39.17,-86.53,'medium','Indiana'],
+    ['West Lafayette','IN',40.43,-86.91,'medium','Purdue'],['Champaign','IL',40.12,-88.24,'medium','Illinois'],
+    ['Minneapolis','MN',44.98,-93.27,'medium','Minnesota'],['Atlanta','GA',33.75,-84.39,'high','Georgia Tech'],
+    ['Nashville','TN',36.16,-86.78,'high','Vanderbilt'],['Denver','CO',39.74,-104.99,'high','Denver'],
+    ['Phoenix','AZ',33.45,-112.07,'high','Phoenix'],['Las Vegas','NV',36.17,-115.14,'medium','UNLV'],
+    ['Albuquerque','NM',35.08,-106.65,'medium','New Mexico'],['Oklahoma City','OK',35.47,-97.52,'medium','Oklahoma City'],
+    ['Kansas City','MO',39.10,-94.58,'medium','Kansas City'],['Columbia','MO',38.95,-92.33,'low','Missouri'],
+    ['Ames','IA',42.03,-93.61,'low','Iowa State'],['Morgantown','WV',39.63,-79.96,'low','West Virginia'],
+    ['Burlington','VT',44.48,-73.21,'high','Vermont'],['Amherst','MA',42.37,-72.52,'high','UMass'],
+    ['Providence','RI',41.82,-71.41,'high','Brown'],['New Haven','CT',41.31,-72.93,'high','Yale'],
+    ['Ithaca','NY',42.44,-76.50,'medium','Cornell'],['Syracuse','NY',43.05,-76.15,'medium','Syracuse'],
+    ['Buffalo','NY',42.89,-78.88,'medium','Buffalo'],['Richmond','VA',37.54,-77.44,'medium','VCU'],
+  ];
+  const STATE_TIER = { CA:'high', NY:'high', MA:'high', WA:'high', CO:'medium', TX:'medium', FL:'medium', IL:'medium', GA:'medium', NC:'medium', AZ:'medium', OR:'medium', VA:'medium', PA:'medium', OH:'medium', MI:'medium', MN:'medium', WI:'medium', TN:'medium', SC:'medium', AL:'low', MS:'low', AR:'low', OK:'low', KS:'low', NE:'low', IA:'low', MO:'low', KY:'low', WV:'low', NM:'low', ID:'low', UT:'medium', NV:'medium', LA:'medium', IN:'medium' };
+  function haversineKm(lat1, lon1, lat2, lon2) {
+    const r = Math.PI / 180, R = 6371;
+    const dLat = (lat2 - lat1) * r, dLon = (lon2 - lon1) * r;
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(a));
+  }
+  function locationDefaults(tier) {
+    return { ...(TIER_DEFAULTS[tier] || TIER_DEFAULTS.medium), tier: TIER_DEFAULTS[tier] ? tier : 'medium' };
+  }
+  // Nearest known college town to coords. Far away = no place claim,
+  // just mid-cost defaults so onboarding never blocks.
+  function guessFromCoords(lat, lon) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+    let best = null;
+    for (const [city, state, la, lo, tier, school] of COLLEGE_TOWNS) {
+      const km = haversineKm(lat, lon, la, lo);
+      if (!best || km < best.distanceKm) best = { city, state, tier, school, distanceKm: Math.round(km) };
+    }
+    if (!best || best.distanceKm > 160) {
+      return { city: null, state: null, school: null, tier: 'medium', distanceKm: best ? best.distanceKm : null,
+        confidence: 'low', defaults: locationDefaults('medium') };
+    }
+    return { ...best, confidence: best.distanceKm <= 40 ? 'high' : 'medium', defaults: locationDefaults(best.tier) };
+  }
+  function tierForCityState(city, state) {
+    const c = String(city || '').trim().toLowerCase(), st = String(state || '').trim().toUpperCase();
+    const hit = COLLEGE_TOWNS.find(t => t[0].toLowerCase() === c && (!st || t[1] === st));
+    if (hit) return { city: hit[0], state: hit[1], tier: hit[4], school: hit[5], confidence: 'high', defaults: locationDefaults(hit[4]) };
+    const tier = STATE_TIER[st] || 'medium';
+    return { city: city || null, state: st || null, tier, school: null, confidence: city ? 'medium' : 'low', defaults: locationDefaults(tier) };
+  }
+  // Parse a free reverse-geocode response (BigDataCloud client shape,
+  // with Nominatim-ish fallbacks). Returns a tier guess or null.
+  function parseReverseGeocode(json) {
+    if (!json || typeof json !== 'object') return null;
+    const city = json.city || json.locality || (json.address && (json.address.city || json.address.town || json.address.village)) || null;
+    const rawState = json.principalSubdivisionCode || json.principalSubdivision ||
+      (json.address && (json.address.state_code || json.address.state)) || '';
+    const state = String(rawState).split('-').pop().trim();
+    if (!city && !state) return null;
+    return tierForCityState(city, state.length === 2 ? state : '');
+  }
+
+  /**
+   * One-tap "Outgoing": no bucket choice required. Money comes out of
+   * the open-ended Fun/Self bucket (that's what it's for); if there is
+   * none, the fullest everyday bucket; fully covered buckets never.
+   */
+  function outgoingBucket(buckets) {
+    const usable = buckets.filter(b => b.active !== false && !coverInfo(b).fullyCovered)
+      .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+    if (!usable.length) return null;
+    return usable.find(b => studentTarget(b) == null && /fun|self|extra|outgoing/i.test(b.name))
+      || usable.find(b => studentTarget(b) == null)
+      || usable.slice().sort((a, b) => b.filledCents - a.filledCents)[0];
+  }
+  function spendOutgoing(buckets, amountCents) {
+    const target = outgoingBucket(buckets);
+    if (!target) return null;
+    const r = spendFromBucket(buckets, target.id, amountCents);
+    return r ? { ...r, outgoing: true } : null;
+  }
+
+  /**
+   * The glance: one answer to "am I okay?" Big jars + % full + $ to go
+   * on the home screen; this picks the headline. Student's part only —
+   * family/loan-covered money never counts against them.
+   */
+  function glanceStatus(buckets) {
+    const active = buckets.filter(b => b.active !== false);
+    const filledCents = active.reduce((s, b) => s + b.filledCents, 0);
+    const targetCents = active.reduce((s, b) => s + (studentTarget(b) || 0), 0);
+    const over = active.filter(b => b.filledCents < 0);
+    const pct = targetCents > 0 ? Math.max(0, Math.min(100, Math.round(
+      active.reduce((s, b) => s + Math.max(0, Math.min(b.filledCents, studentTarget(b) || 0)), 0) / targetCents * 100))) : null;
+    const toGoCents = Math.max(0, targetCents - active.reduce((s, b) =>
+      s + Math.max(0, Math.min(b.filledCents, studentTarget(b) || 0)), 0));
+    const rent = active.find(b => /rent|dues/i.test(b.name) && studentTarget(b) > 0);
+    const rentDone = !!rent && rent.filledCents >= studentTarget(rent);
+    let status, headline, subline;
+    if (over.length) {
+      status = 'careful';
+      headline = '⚠️ Careful — one jar is over';
+      subline = `${over.map(b => b.name).join(' + ')} over by ${over.reduce((s, b) => s - b.filledCents, 0) / 100 >= 1 ? '$' + Math.round(over.reduce((s, b) => s - b.filledCents, 0) / 100) : 'a little'}. Next pay refills it first.`;
+    } else if (rentDone) {
+      status = 'okay'; headline = `✅ You're okay — ${rent.name} is covered`;
+      subline = 'Everything else just gets a bigger share now.';
+    } else if (pct != null && pct >= 70) {
+      status = 'okay'; headline = "✅ You're okay";
+      subline = `Jars are ${pct}% full. Keep doing what you're doing.`;
+    } else if (pct != null && pct >= 35) {
+      status = 'getting-there'; headline = '🪣 Getting there';
+      subline = `Jars are ${pct}% full${rent ? ` · $${Math.max(0, Math.round((studentTarget(rent) - rent.filledCents) / 100))} to go on ${rent.name}` : ''}.`;
+    } else if (filledCents > 0) {
+      status = 'starting'; headline = '🌱 Just getting started';
+      subline = rent ? `$${Math.max(0, Math.round((studentTarget(rent) - rent.filledCents) / 100))} to go on ${rent.name} — it fills first.` : 'Next pay fills the jars.';
+    } else {
+      status = 'empty'; headline = '🪣 Ready when you are';
+      subline = 'Tap “I got paid” and watch the jars fill.';
+    }
+    return { status, headline, subline, filledCents, targetCents, pct, toGoCents,
+      overCount: over.length, rentDone };
+  }
+
   function normalizeWeights(buckets) {
     const pool = buckets.filter(eligible);
     const total = pool.reduce((s, b) => s + Math.max(0, b.weight || 0), 0);
     return pool.map(b => ({ id: b.id, pct: total > 0 ? (b.weight || 0) / total * 100 : 100 / pool.length }));
   }
 
-  return { allocate, allocateDirected, applyAllocations, undoAllocations, spendFromBucket, undoSpend, bucketsTotal, openBucket, startingSplit, reconcile, applyBuffer, parseReceiptText, suggestBucketForReceipt, rolloverCycle, normalizeWeights, splitByWeights, coverInfo, studentTarget, loanCoveredCents, totalCoveredCents };
+  return { allocate, allocateDirected, applyAllocations, undoAllocations, spendFromBucket, undoSpend, bucketsTotal, openBucket, startingSplit, reconcile, applyBuffer, parseReceiptText, suggestBucketForReceipt, rolloverCycle, normalizeWeights, splitByWeights, coverInfo, studentTarget, loanCoveredCents, totalCoveredCents, guessFromCoords, tierForCityState, parseReverseGeocode, locationDefaults, outgoingBucket, spendOutgoing, glanceStatus, COLLEGE_TOWNS, TIER_DEFAULTS };
 });
